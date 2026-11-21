@@ -45,6 +45,6 @@ Welcome to another semester with Reinforcement Learning!
 
 ## Week 12, 13, 14 (11/3 -- 11/20)
 * Offline Reinforcement Learning [lecture-slides](week-14/slides/01_offline_rl.html)
-    - supporting demo code 1: [offline_rl_demo.py](demos/offline_rl_demo.py), [01_offline_rl.ipynb](notebooks/01_offline_rl.ipynb)
-    - supporting demo code 2: [offline_coverage_demo.py](demos/offline_coverage_demo.py), [04_offline_coverage.ipynb](notebooks/04_offline_coverage.ipynb)
+    - supporting demo code 1: [offline_rl_demo.py](week-14/demos/offline_rl_demo.py), [01_offline_rl.ipynb](week-14/notebooks/01_offline_rl.ipynb)
+    - supporting demo code 2: [offline_coverage_demo.py](week-14/demos/offline_coverage_demo.py), [04_offline_coverage.ipynb](week-14/notebooks/04_offline_coverage.ipynb)
 
