@@ -1,0 +1,2556 @@
+---
+title: "Can an AI Agent Learn Without Interacting with the World?"
+subtitle: "Lecture 14.1 · Offline Reinforcement Learning"
+author: "Reinforcement Learning with Dr. B"
+format:
+  revealjs:
+    theme: simple
+    css: styles.css
+    transition: fade
+    slide-number: true
+    center: false
+    footer: "RL · Offline learning"
+    code-overflow: wrap
+lightbox: true
+---
+
+
+
+## Opening challenge: The robot that cannot practice {.scrollable}
+
+A hospital has **10,000 recorded decisions** made by clinicians.
+
+Would you let an AI agent learn an improved policy **without trying new actions on patients**?
+
+- The actions in the records are real, but incomplete.
+- Some decisions were rarely or never attempted.
+- A learned policy could recommend those missing decisions.
+
+>  What can and cannot be learned from these records?
+
+::: {.notes}
+A motivating hypothetical; do not suggest unsupervised clinical deployment. Emphasize high stakes and the inability to freely explore.
+:::
+
+
+## Three real-world stories, three different logging problems {.scrollable}
+
+| Use case | Logged experience | Why can’t we simply explore? |
+|---|---|---|
+| **Warehouse robot** | Camera frames, motor commands, task outcomes | Collisions and downtime |
+| **Energy/load scheduling** | Time, demand, actions, costs | Experiments may disrupt service |
+| **Clinical decisions** | Patient histories, treatments, outcomes | Uncontrolled experimentation is unethical |
+
+**A point to ponder:** Being *recorded* does not mean a decision is *causally identified* or safe to deploy.
+
+:::{.incremental}
+- Just because a decision and its outcome appear together in a historical dataset does not mean we know that the decision caused the outcome, or that an RL agent can safely reproduce or improve upon that decision.
+- This is an especially important distinction in **Offline Reinforcement Learning**, where an agent learns from previously collected experiences rather than interacting with the environment.
+:::
+
+
+::: {.notes}
+Suggested discussion (3 min). Ask students to define state, action, reward and logging policy for one case. Clinical data is illustrative only; no claims of validated deployment or clinical effectiveness.
+:::
+
+## **Example 1: Medical treatment decisions** {.scrollable}
+
+Imagine a hospital has collected the following historical data:
+
+| Patient | Treatment | Outcome         |
+| ------- | --------- | --------------- |
+| A       | Drug X    | Recovered       |
+| B       | Drug X    | Recovered       |
+| C       | Drug X    | Recovered       |
+| D       | Drug Y    | Did not recover |
+| E       | Drug Y    | Did not recover |
+
+An offline RL agent might conclude:
+
+> Drug X leads to recovery. Therefore, I should recommend Drug X.
+
+But what if the doctors prescribed Drug X to patients with mild illness and Drug Y to patients with severe illness?
+
+The patients receiving Drug X might have recovered even without treatment.
+
+The hidden problem: confounding
+
+The treatment and recovery are both **recorded**, but the causal effect of treatment isn't necessarily **identified**.
+
+In causal inference, we want to answer a counterfactual question:
+
+*What would have happened to the same patient if they had received the other treatment?*
+
+We cannot directly observe both outcomes for the same patient at the same time. And if severity is missing from the dataset, even a sophisticated offline RL algorithm may learn misleading treatment recommendations.
+
+## **Example 2: Autonomous driving** {.scrollable}
+
+Imagine we collect 100,000 driving experiences from an expert driver.
+
+In 99% of recorded situations, the driver maintains speed, and the car travels safely.
+
+An agent trained on this data might learn:
+
+> Maintaining speed usually produces good outcomes.
+
+But consider an unexpected situation: a pedestrian suddenly enters the road.
+
+The dataset may contain few or no examples of that situation.
+
+The agent's apparently good performance on historical data tells us little about how it would react.
+
+This illustrates a different offline RL problem: **distribution shift and insufficient action coverage**.
+
+A behavior policy $\mu(a | s)$ generated the recorded data, while the new agent learns a target policy $\pi(a| s)$.
+
+If the new policy selects actions that the behavior policy rarely or never selected in a given state, the corresponding outcomes are poorly supported by the data.
+
+Importantly, even a well-supported action is not automatically safe.
+
+## **Example 3: A university student engagement intervention** {.scrollable}
+
+Suppose we have historical observations:
+
+| Student state   | Instructor action  | Later engagement |
+| --------------- | ------------------ | ---------------- |
+| Low engagement  | Send encouragement | High             |
+| Low engagement  | Send encouragement | High             |
+| High engagement | No intervention    | High             |
+| High engagement | No intervention    | High             |
+
+An RL agent might learn to send encouragement to every student.
+
+However, the instructor may have selected students based on additional information not recorded in the dataset—such as earlier discussions, motivation, or academic difficulties.
+
+We cannot confidently conclude that sending encouragement *caused* engagement to improve.
+
+The agent needs evidence about what happens under alternative interventions, ideally through an appropriately designed experiment or another credible causal identification strategy.
+
+## **How this connects to Offline RL** {.scrollable}
+
+In a traditional Q-learning setting, the agent can take an action and observe its consequence:
+
+$$ (s_t,a_t,r_t,s_{t+1}) $$
+
+In offline RL, the agent receives a fixed dataset:
+
+$$ \mathcal D=\{(s_i,a_i,r_i,s'_i)\}_{i=1}^{N} $$
+
+The dataset tells us what happened under the actions actually taken. It does not automatically tell us what would happen under every alternative action.
+
+Three challenges are worth distinguishing:
+
+| Challenge                               | Key question                                                                    |
+| --------------------------------------- | ------------------------------------------------------------------------------- |
+| **Confounding / causal identification** | Did the recorded action actually cause the observed improvement?                |
+| **Coverage / distribution shift**       | Do we have reliable evidence for the actions our new policy wants to take?      |
+| **Deployment safety**                   | Could the policy produce harmful outcomes even if its estimated reward is high? |
+
+One important nuance: in a fully observed Markov Decision Process with appropriate assumptions, offline RL can estimate action effects from historical transitions. We don't always need randomized trials. But if relevant variables are missing, actions are confounded, or the dataset lacks coverage, those guarantees can fail.
+
+## **A simple question** {.scrollable}
+
+Consider this statement:
+
+> A hospital has 1 million historical patient records. Therefore, an offline RL agent trained on those records should be reliable for recommending treatments.
+
+**Is this statement true or false? Why?**
+
+:::{.incremental}
+- **False.** The number of records alone is insufficient. We need to examine the representativeness of the states, action coverage, confounding, how rewards were defined, and the validity of policy evaluation before deployment.
+:::
+
+## Therefore {.scrollable}
+
+**A dataset tells us what happened. It does not necessarily tell us what would have happened if we had acted differently.**
+
+That distinction is fundamental not only to Offline RL, but also to causal inference, responsible AI, and the evaluation of autonomous decision-making systems.
+
+
+## Mini-case A: An autonomous warehouse picker {.scrollable}
+
+**Hypothetical MDP design**
+
+- $s$: camera image, gripper pose, object category, obstacle distances.
+- $a$: move left/right, approach, close gripper, retreat.
+- $r$: successful pick $+1$; drop or collision penalty; time cost.
+- Logged dataset: good and mediocre trajectories, not just expert demonstrations.
+
+**BC asks:** What did the demonstrator do in this frame?
+
+**Offline RL asks:** Which *supported* actions tend to lead to better eventual outcomes?
+
+**Reality check:** Evaluate in simulation and with controlled safety procedures before hardware deployment.
+
+## Mini-case B: Why logging policies matter {.scrollable}
+
+**The quality of an offline RL agent depends not only on how much historical data we have, but also on how that data was collected.**
+
+Let's elaborate using the electricity load-scheduling scenario, then connect it to Q-learning, behavior cloning.
+
+### **What exactly is a logging policy?**
+
+Recall that in reinforcement learning, a *policy* determines which action an agent takes in a given state:
+
+$$ \pi(a |  s)=P(A=a | S=s) $$
+
+In online RL, an agent interacts with the environment using a policy, receives rewards, and potentially improves its policy.
+
+In offline RL, we already have a dataset collected by someone or something else.
+
+The policy responsible for choosing the actions in that historical dataset is called the **logging policy**, also known as the *behavior policy*:
+
+$$ 
+\boxed{\pi_b(a | s)}
+$$
+
+The policy we are trying to learn is called the **target policy**:
+
+$$ 
+\boxed{\pi(a | s)}
+$$
+
+These are not necessarily the same.
+
+![](figs/how_offline_rl_works.png)
+
+The challenge: **Can the target policy learn to make better decisions when the logging policy never tried some potentially useful actions?**
+
+### **Example: A building manager trying to reduce electricity costs**
+
+Imagine a commercial building with an energy-intensive cooling system.
+
+The building manager has two possible actions:
+
+- **Keep:** Run the cooling system according to its normal schedule.
+- **Shift:** Pre-cool the building earlier and reduce cooling during expensive peak-price hours, while maintaining acceptable temperatures.
+
+Suppose we define:
+
+| RL component   | Representation                  |
+| -------------- | ------------------------------- |
+| State $s$  | Peak-hour or off-peak period    |
+| Action $a$ | Keep or Shift                   |
+| Reward $r$ | Negative electricity cost       |
+| Objective      | Minimize total electricity cost |
+
+For simplicity, we treat each decision as a one-step contextual bandit. A real HVAC control problem would need additional state variables, thermal dynamics, and multi-step rewards.
+
+### **The historical logging policy**
+
+The building manager is conservative. During expensive peak hours, they always choose Keep because they don't want to risk uncomfortable temperatures.
+
+Their policy is:
+
+$$
+\pi_b(\text{Keep} | \text{Peak})=1
+$$
+
+$$ \pi_b(\text{Shift} | \text{Peak})=0
+$$
+
+Suppose the historical dataset contains 1,000 peak-hour decisions.
+
+![](figs/dataset.png)
+
+The dataset tells us how much electricity was consumed and what it cost when the manager selected Keep.
+
+But **it provides no direct evidence about the result of choosing Shift during peak hours**.
+
+Perhaps Shift would save $40. Perhaps it would increase costs or violate temperature constraints. Both possibilities are consistent with the recorded peak-hour data.
+
+This is called a **lack of action coverage**.
+
+### **Why can't Q-learning simply figure it out?**
+
+This connects directly to what you already learned about Q-learning.
+
+Recall the Bellman update:
+
+$$ Q(s,a)\leftarrow Q(s,a)+\alpha \left[r+\gamma\max\_{a'}Q(s',a')-Q(s,a)\right]
+$$
+
+Notice that updating $Q(s,a)$ requires observing a transition associated with action $a$.
+
+In our offline dataset, we have many examples of:
+
+$$
+(\text{Peak},\text{Keep},r,s')
+$$
+
+But none of:
+
+$$
+(\text{Peak},\text{Shift},r,s')
+$$
+
+A tabular Q-learning algorithm cannot learn the value of the second state-action pair directly from the historical transitions.
+
+In neural-network-based offline RL, the situation can be even more troublesome: function approximation might assign a high Q-value to an unobserved action without reliable evidence.
+
+This is one source of **extrapolation error**.
+
+It connects to the earlier example where naïve offline Q-learning selected a risky route that had never been attempted in the dataset.
+
+### **Let's do an experiment**
+
+Here is a deliberately simplified simulation that you can run. We'll imagine that the true costs are known to our simulator, but not necessarily observed in the historical data.
+
+```{python}
+#| echo: true
+#| eval: true
+
+import numpy as np
+
+rng = np.random.default_rng(42)
+
+# Hidden environment costs, for simulation only
+true_cost = {
+    ("peak", "keep"): 10,
+    ("peak", "shift"): 6,
+    ("off_peak", "keep"): 3,
+    ("off_peak", "shift"): 4
+}
+
+def collect_data(n, shift_probability_at_peak=0.0):
+    records = []
+
+    for _ in range(n):
+        state = rng.choice(["peak", "off_peak"])
+
+        if state == "peak":
+            action = rng.choice(
+                ["keep", "shift"],
+                p=[1 - shift_probability_at_peak,
+                   shift_probability_at_peak]
+            )
+        else:
+            action = "keep"
+
+        cost = true_cost[(state, action)]
+        records.append((state, action, cost))
+
+    return records
+
+
+def summarize(records):
+    for action in ["keep", "shift"]:
+        costs = [
+            cost for state, a, cost in records
+            if state == "peak" and a == action
+        ]
+
+        avg = np.mean(costs) if costs else None
+
+        print(
+            f"Peak / {action:5s}: "
+            f"{len(costs):4d} records, "
+            f"mean cost = {avg}"
+        )
+
+
+# Historical policy: never shift during peak hours
+data_A = collect_data(1000, 0.0)
+summarize(data_A)
+
+```
+
+Why roughly 500? Because our simulator samples peak and off-peak states with equal probability.
+
+The simulator knows that Shift would cost 6 instead of 10, but **the learning agent has not observed that outcome**.
+
+Now imagine that we had historical records from a different, appropriately controlled collection procedure that sometimes selected Shift during peak hours.
+
+```{python}
+#| echo: true
+#| eval: true
+
+data_B = collect_data(
+    1000,
+    shift_probability_at_peak=0.20
+)
+
+summarize(data_B)
+
+
+```
+
+This time, the dataset contains around 100 peak-hour Shift examples.
+
+The offline learner can now directly compare the outcomes of both actions in our simplified simulation.
+
+This comparison is credible here because the simulator randomly selects actions independently of potential outcomes within each state. In a real building, further information about temperature, occupancy, weather, and operating constraints would be essential.
+
+**Important**: This is simulated data collection, not a recommendation to experiment with unsupported actions in a live, safety-critical building.
+
+### **Interactive thought experiment: Does collecting more data solve the problem?**
+
+<iframe
+  src="logging_policy_widget.html"
+  title="Interactive logging policy and action coverage experiment"
+  width="100%"
+  height="495"
+  style="border:0; border-radius:12px; background:white;"
+  loading="eager">
+</iframe>
+
+**Poll**:
+
+> *Would collecting 10 times more records from exactly the same logging policy solve the problem?*
+
+:::{.incremental}
+- **No—not if the logging policy assigns zero probability to the action we want to evaluate.**
+:::
+
+### **A second issue: Logging policies can introduce bias**
+
+Missing actions aren't the only concern.
+
+Suppose the manager occasionally chooses Shift, but only when the outside temperature is mild.
+
+The dataset might then show:
+
+| Weather  | Action | Electricity cost |
+| -------- | ------ | ---------------- |
+| Mild     | Shift  | $60              |
+| Mild     | Shift  | $65              |
+| Very hot | Keep   | $140             |
+| Very hot | Keep   | $150             |
+
+A naïve model might conclude that Shift saves a substantial amount of money.
+
+But perhaps much of that difference is explained by weather.
+
+If outside temperature isn't included in the state representation, the model may mistake an association for a causal effect.
+
+In other words, the logging policy determines *which actions are observed under which conditions*. That selection process affects what can be learned from the data.
+
+This is why knowing the logging policy, and understanding what information influenced its decisions—is so important.
+
+### **Why record the logging probabilities?**
+
+Suppose the historical controller selected actions probabilistically. If we know the probability with which each action was selected, we may be able to evaluate a different policy using a technique called *importance sampling*.
+
+For a one-step decision problem:
+
+$$
+\hat V_{\mathrm{IPS}}(\pi) = \frac{1}{N}\sum_{i=1}^{N} \frac{\pi(a_i |  s_i)} {\pi_b(a_i | s_i)} r_i
+$$
+
+The ratio
+
+$$ \frac{\pi(a_i | s_i)}{\pi_b(a_i | s_i)} $$
+
+adjusts for how frequently the logging policy selected an action relative to the target policy.
+
+However, if:
+
+$$ 
+\pi_b(\text{Shift}|\text{Peak})=0
+$$
+
+and the target policy wants to choose Shift during peak hours, the required support condition fails. Importance sampling cannot recover the missing evidence.
+
+Even when the logging probabilities are positive, very small probabilities can lead to unstable estimates.
+
+This is the motivation behind **off-policy evaluation**, an important extension of offline RL.
+
+### **Other practical situations where this matters**
+
+| Application                  | Logging policy                                                 | Possible problem                                                                 |
+| ---------------------------- | -------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| **Autonomous robot**         | Existing controller avoids obstacles using conservative routes | No evidence about potentially faster but untried maneuvers                       |
+| **Recommendation system**    | Existing recommender displays popular content                  | Unpopular items receive little exposure, so their value is difficult to estimate |
+| **Medical decision support** | Physicians select treatments based on patient conditions       | Treatment selection can be confounded by patient severity                        |
+| **AI tutoring system**       | Instructor provides extra help to struggling students          | Recorded learning outcomes may reflect initial student differences               |
+| **Energy management**        | Building controller rarely shifts heavy loads                  | Missing evidence about alternative scheduling actions                            |
+
+These examples also show why a large dataset does not necessarily constitute a good offline RL dataset.
+
+### **Still there are questions that remain... **
+
+
+1. If a historical controller never selected a particular action, can offline Q-learning reliably evaluate that action from the data alone?
+2. Why might a dataset with 1,000 carefully collected transitions be more informative than one with a million transitions from a rigid, deterministic policy?
+3. Suppose an RL agent learns from driving data collected exclusively during sunny weather. What might happen if we deploy it during a snowstorm?
+
+The key learning objective is not to memorize a new algorithm, but to understand **why data collection is part of the RL problem itself.**
+
+> **Offline RL inherits the curiosity, and the blind spots of the policy that collected its data.**
+
+That is essentially why logging policies matter.
+
+
+## Mini-case C: What clinicians’ records do *not* tell us {.scrollable}
+
+Imagine historical cases where a treatment was used only on unusually severe patients.
+
+- A naïve comparison may associate treatment with worse outcomes.
+- The patient condition may cause **both** treatment choice and outcome.
+- A learned policy could inherit selection bias or recommend unsupported choices.
+
+**Three distinct concerns:** coverage, confounding, and patient safety.
+
+**Practical principle:** Offline RL research does **not** by itself establish clinical benefit or authorize autonomous clinical decisions.
+
+## Recall last time we saw Imitation learning {.scrollable}
+
+| Method | Training signal | Can improve beyond the logged demonstrator? |
+|---|---|---|
+| Behavior cloning (BC) | Expert state-action labels | Not directly optimizing return |
+| DAgger | Expert labels on states visited by learner | Better robustness to learner state shift, if expert can be queried |
+| Offline RL | Logged transitions **with rewards** | Potentially, within what the data supports |
+
+The key transition: **predict expert actions → estimate long-term consequences**.
+
+::: {.notes}
+DAgger needs further interaction and expert labeling. Offline RL explicitly excludes new environment transitions during training.
+:::
+
+## Online RL versus offline RL {.scrollable}
+
+::: {.columns}
+::: {.column width="50%"}
+**Online RL**
+
+1. Execute action.
+2. Observe reward and next state.
+3. Update policy.
+4. Gather new experience.
+:::
+::: {.column width="50%"}
+**Offline RL**
+
+1. Receive fixed dataset $\mathcal D$.
+2. Learn values / policy.
+3. No new environment interaction during training.
+4. Validate before deployment.
+:::
+:::
+
+$$\mathcal D=\{(s_i,a_i,r_i,s'_i,d_i)\}_{i=1}^N$$
+
+**What is new compared with BC?** Reward and transition information.
+
+
+## Anatomy of a logged transition {.scrollable}
+
+A typical record is $(s_t,a_t,r_t,s_{t+1},d_t)$.
+
+| Field | Example: autonomous cart |
+|---|---|
+| $s_t$ | Position, proximity sensors, battery |
+| $a_t$ | Forward / turn / stop |
+| $r_t$ | Progress $-$ time $-$ collision cost |
+| $s_{t+1}$ | Next position and sensor readings |
+| $d_t$ | Episode ended? |
+
+**Do not confuse** $d_t$ (*terminal*) with truncation due to a time limit.
+
+A missing next-state field may make full offline RL impossible; one-step feedback may still support a contextual bandit.
+
+## A numerical Bellman trap {.scrollable}
+
+At an observed junction, the dataset contains **Safe** with $Q\approx1$ but never **Risky**.
+
+Suppose the learner assigns $Q(\text{Risky})=3$ without supporting data.
+
+$$y = r+\gamma\max_a Q(s',a)=0+0.95\times3=2.85$$
+
+Yet the actual outcome of Risky is $-2$.
+
+**The backup is mathematically correct given its inputs—but the unsupported estimate is wrong.**
+
+::: {.notes}
+Clarify this constructed example requires optimistic initialization of an unseen tabular action. The pathological effect is not guaranteed for standard tabular Q-learning initialized to zero; deep Q networks can extrapolate off-support in more subtle ways.
+:::
+
+## Code spotlight: a supported-action policy {.scrollable}
+
+```python
+from collections import Counter
+counts = Counter((s, a) for s, a, r, s_next, done in data)
+
+# This works only for small, discrete state/action spaces.
+def supported_greedy(q, state):
+    seen = [a for a in range(q.shape[1])
+            if counts[(state, a)] > 0]
+    if not seen:
+        raise ValueError("No supported action for this state")
+    return max(seen, key=lambda a: q[state, a])
+```
+
+**Notice:** We are restricting *policy selection*, not magically estimating unseen rewards.
+
+## Why not just replay Q-learning? {.scrollable}
+ 
+Recall the Bellman target:
+
+$$y_i=r_i+\gamma(1-d_i)\max_{a'}Q(s'_i,a')$$
+
+If the dataset never contains an action $a'$:
+
+- The Q-estimate for $(s',a')$ might be unreliable.
+- The maximization can favor this unsupported action.
+- Its overestimate propagates backward through the updates.
+
+**The problem is action-distribution shift and extrapolation error.**
+
+::: {.notes}
+The OOD error is particularly acute with function approximation and bootstrapping; the demo deliberately initializes an unseen tabular action optimistically to isolate the mechanism.
+:::
+
+## A two-step decision problem {.scrollable}
+
+**Start:**
+
+- **Exit early** → terminal reward **+0.4**.
+- **Go to junction** → reward **0**, then choose again.
+
+**At the junction:**
+
+- **Safe route** → terminal reward **+1.0**.
+- **Risky route** → terminal reward **−2.0**.
+
+$\gamma=0.95$. Historical policy exits early **70%** of the time and **never** chooses the risky route.
+
+**Question:** What will behavior cloning recommend at Start?
+
+
+## Demo: three policies from the SAME dataset {.scrollable}
+
+This demonstration illustrates a particularly interesting idea:
+
+**Three agents can learn from exactly the same historical dataset, yet make completely different decisions—and achieve very different rewards.**
+
+The three policies are:
+
+1. **Behavior Cloning (BC):** Imitate the most common historical action.
+2. **Naïve Offline Q-learning:** Choose the action with the highest estimated Q-value, even if that action was never observed.
+3. **Support-Constrained Offline Q-learning:** Choose the highest-valued action among those observed in the historical dataset.
+
+
+### **1. First, understand the environment**
+
+Imagine a robot moving toward a destination. It starts at a location called `START` and must choose whether to exit immediately or continue toward a junction.
+
+At the junction, it can take a safe path or a risky path.
+
+![](figs/3-policies.png)
+
+The possible decisions are:
+
+| State    | Action | Reward | Next state |
+| -------- | ------ | ------ | ---------- |
+| START    | GO     | 0.0    | JUNCTION   |
+| START    | EXIT   | +0.4   | TERMINAL   |
+| JUNCTION | SAFE   | +1.0   | TERMINAL   |
+| JUNCTION | RISKY  | −2.0   | TERMINAL   |
+
+The discount factor is:$\gamma=0.95$
+
+So choosing `GO` followed by `SAFE` earns: $G=0+0.95(1)=0.95$
+
+Whereas `GO` followed by `RISKY` earns: $G=0+0.95(-2)=-1.90$
+
+Clearly, the optimal decision is to go to the junction and take the safe path, producing a discounted return of **+0.95**.
+
+But will all three policies discover that?
+
+### **2. Environment implementation:** `step()`
+
+The code begins by defining the states and actions:
+
+```{python}
+#| echo: true
+#| eval: true
+
+START, JUNCTION, TERMINAL = 0, 1, 2
+
+GO, EXIT = 0, 1
+SAFE, RISKY = 0, 1
+
+GAMMA = 0.95
+```
+
+Notice that action 0 has different meanings depending on the state. At START it means GO; at JUNCTION it means SAFE. This is valid because Q-values are indexed by both state and action.
+
+The environment is then implemented as:
+
+```{python}
+#| echo: true
+#| eval: true
+
+def step(state, action):
+    if state == START:
+        return (JUNCTION, 0.0, False) if action == GO \
+            else (TERMINAL, 0.4, True)
+
+    if state == JUNCTION:
+        return (TERMINAL, 1.0, True) if action == SAFE \
+            else (TERMINAL, -2.0, True)
+
+    raise ValueError("Cannot act from terminal state")
+
+```
+
+This function returns:
+
+$$ (s_{t+1},r_t,\text{done}) $$
+
+It's the simplified equivalent of a Gymnasium environment's `step()` method.
+
+**Important distinction:** We use this function to generate historical data and later evaluate policies. The offline Q-learning algorithm itself does not call `step()` to explore the environment.
+
+### **3. The logging policy:**`collect_logged_data()`
+
+This function is central to the demonstration.
+
+```{python}
+#| echo: true
+#| eval: true
+
+def collect_logged_data(n_episodes=800, seed=123):
+    rng = np.random.default_rng(seed)
+    dataset = []
+
+    for _ in range(n_episodes):
+        s = START
+
+        while s != TERMINAL:
+            a = int(rng.random() < 0.70) \
+                if s == START else SAFE
+
+            ns, r, done = step(s, a)
+
+            dataset.append((s, a, r, ns, done))
+            s = ns
+
+    return dataset
+
+```
+
+Let's examine the key line:
+
+```
+a = int(rng.random() < 0.70) if s == START else SAFE
+```
+
+When the state is `START`, `rng.random()` produces a random number between 0 and 1.
+
+- Approximately 70% of the time, the comparison is `True`, which converts to `1` (EXIT).
+- Approximately 30% of the time, it is `False`, which converts to `0` (GO).
+
+When the state is JUNCTION, the logging policy always selects SAFE.
+
+Therefore:
+
+$$ \pi_b(\text{EXIT} | \text{START})=0.7 $$
+
+$$ \pi_b(\text{GO} | \text{START})=0.3 $$
+
+$$ \pi_b(\text{SAFE} | \text{JUNCTION})=1 $$
+
+$$ \pi_b(\text{RISKY} | \text{JUNCTION})=0 $$
+
+### **What does the dataset look like?**
+
+Each record contains:
+
+```
+(state, action, reward, next_state, done)
+```
+
+For example, one episode choosing EXIT produces:
+
+```
+(START, EXIT, 0.4, TERMINAL, True)
+```
+
+An episode choosing GO and then SAFE produces two transitions:
+
+```
+(START, GO, 0.0, JUNCTION, False)
+(JUNCTION, SAFE, 1.0, TERMINAL, True)
+
+```
+
+The function generates 800 episodes.
+
+Using the specified random seed, the actual counts are:
+
+| State    | Action | Recorded transitions |
+| -------- | ------ | -------------------- |
+| START    | EXIT   | 560                  |
+| START    | GO     | 240                  |
+| JUNCTION | SAFE   | 240                  |
+| JUNCTION | RISKY  | **0**                |
+
+Total: 1,040 transitions from 800 episodes.
+
+Why 1,040 transitions rather than 800? Because the 240 episodes that went through the junction each generated two transitions.
+
+The most important observation is that **the dataset contains no information about the outcome of RISKY**.
+
+### **4. Train the Q-values:**`fit_offline_q()`
+
+Here is the exact learning function:
+
+```{python}
+#| echo: true
+#| eval: true
+
+def fit_offline_q(
+    dataset,
+    seed=7,
+    iterations=30000,
+    alpha=0.1
+):
+    rng = np.random.default_rng(seed)
+
+    q = np.zeros((2, 2), dtype=float)
+
+    q[JUNCTION, RISKY] = 3.0
+
+    for _ in range(iterations):
+        s, a, r, ns, done = dataset[
+            int(rng.integers(len(dataset)))
+        ]
+
+        target = r if done else \
+            r + GAMMA * max(q[ns])
+
+        q[s, a] += alpha * (target - q[s, a])
+
+    return q
+```
+
+This looks very similar to the Q-learning algorithm covered earlier in the semester.
+
+The difference is that **instead of calling the environment for new transitions, we randomly sample existing transitions from the fixed dataset**.
+
+### **Step A: Initialize the Q-table**
+
+```
+q = np.zeros((2, 2), dtype=float)
+```
+
+The table initially looks like:
+
+| State    | Action 0 | Action 1 |
+| -------- | -------- | -------- |
+| START    | 0        | 0        |
+| JUNCTION | 0        | 0        |
+
+Then comes the most important—and deliberately artificial—line:
+
+```
+q[JUNCTION, RISKY] = 3.0
+```
+
+Now the table contains:
+
+| State    | Action 0 | Action 1 |
+| -------- | -------- | -------- |
+| START    | 0        | 0        |
+| JUNCTION | 0        | **3.0**  |
+
+Why assign the RISKY action a value of 3?
+
+We are simulating an **incorrectly optimistic Q-value for an unseen action**.
+
+This is not evidence learned from the data. It is intentionally introduced to illustrate what can happen when the offline learner incorrectly overestimates an action it has never observed.
+
+In deep offline RL, function approximation can create similar unsupported estimates without explicitly initializing any Q-value to 3.
+
+### **Step B: Repeatedly learn from the same transitions**
+
+```{python}
+#| echo: true
+#| eval: false
+
+for _ in range(iterations):
+    s, a, r, ns, done = dataset[
+        int(rng.integers(len(dataset)))
+    ]
+```
+
+The code runs 30,000 Q-learning updates.
+
+But this does **not** mean that it experiences 30,000 new environment interactions.
+
+It repeatedly samples the same 1,040 recorded transitions.
+
+### **Step C: Compute the Bellman target**
+
+```
+target = r if done else r + GAMMA * max(q[ns])
+```
+
+Recall:
+
+$$ y=r+\gamma\max_{a'}Q(s',a') $$
+
+For the observed transition:
+
+$$ (\text{START},\text{GO},0,\text{JUNCTION},\text{False}) $$
+
+we obtain:
+
+$$ y=0+0.95\max(Q(\text{JUNCTION},\text{SAFE}),Q(\text{JUNCTION},\text{RISKY})) $$
+
+After sufficient updates, the safe action has Q-value 1, but the risky action still has Q-value 3.
+
+Therefore:
+
+$$ y=0+0.95\max(1,3) $$
+
+$$ \boxed{y=2.85} $$
+
+The Q-value for START → GO is driven toward 2.85.
+
+But the actual best achievable return through the junction is only 0.95!
+
+**The incorrect estimate for an unobserved action has propagated backward to a previously observed state-action pair.**
+
+This is called *bootstrapping error propagation*.
+
+### **Step D: Update the Q-value**
+
+```
+q[s, a] += alpha * (target - q[s, a])
+```
+
+With $\alpha=0.1 $, if the old Q-value is 0, the first update for START → GO would be:
+
+$$ Q_{\text{new}}=0+0.1(2.85-0)=0.285 $$
+
+Repeated updates push this value toward 2.85.
+
+Because the risky action never appears in the dataset, its original value of 3.0 is never corrected.
+
+The final Q-table is:
+
+| State    | Action 0    | Action 1     |
+| -------- | ----------- | ------------ |
+| START    | 2.85 (GO)   | 0.40 (EXIT)  |
+| JUNCTION | 1.00 (SAFE) | 3.00 (RISKY) |
+
+Now we have everything needed to understand the three policies.
+
+### **5. Three policies learned from the SAME dataset**
+
+This is implemented in `run()`.
+
+### **Policy 1: Behavior cloning**
+
+```{python}
+#| echo: true
+#| eval: false
+
+counts = Counter(
+    (s, a) for s, a, *_ in data
+)
+
+behavior_policy = {
+    s: max(
+        (a for a in range(2)),
+        key=lambda a: counts[(s, a)]
+    )
+    for s in (START, JUNCTION)
+}
+
+```
+
+Here, behavior cloning is implemented using the **most frequently observed action for each state**.
+
+It does not use the reward values or Q-table.
+
+At START:
+
+- GO was observed 240 times.
+- EXIT was observed 560 times.
+
+Therefore, the cloned policy selects EXIT.
+
+Result:
+
+$$ \boxed{G\_{\mathrm{BC}}=0.40} $$
+
+This demonstrates a limitation of behavior cloning: it reproduces the historical policy's most common decision, even when a better observed decision exists.
+
+### **Policy 2: Naïve offline Q-learning**
+
+```{python}
+#| echo: true
+#| eval: false
+
+naive_policy = {
+    s: int(np.argmax(q[s]))
+    for s in (START, JUNCTION)
+}
+```
+
+It selects:
+
+$$ \pi(s)=\arg\max_a Q(s,a) $$
+
+At START, GO has estimated value 2.85 versus EXIT's 0.40, so it selects GO.
+
+At JUNCTION, RISKY has estimated value 3.0 versus SAFE's 1.0, so it selects RISKY.
+
+But RISKY actually produces −2.0.
+
+Result:
+
+$$ \boxed{G_{\mathrm{naive}}=-1.90} $$
+
+This is the surprising outcome: the unconstrained learner performs worse than behavior cloning.
+
+It trusted an unsupported Q-value.
+
+### **Policy 3: Support-constrained offline Q-learning**
+
+```{python}
+#| echo: true
+#| eval : false
+supported_policy = {
+    s: max(
+        (
+            a for a in range(2)
+            if counts[(s, a)] > 0
+        ),
+        key=lambda a: q[s, a]
+    )
+    for s in (START, JUNCTION)
+}
+```
+
+This policy introduces one additional rule:
+
+**Only choose actions that actually appeared in the historical data for the current state.**
+
+At START, both GO and EXIT were observed. The policy chooses GO because it has the higher Q-value.
+
+At JUNCTION, only SAFE was observed. RISKY is excluded even though its estimated Q-value is higher.
+
+Consequently, the policy chooses GO → SAFE.
+
+Result:
+
+$$ \boxed{G\_{\mathrm{supported}}=0.95} $$
+
+One subtlety: this code restricts **action selection**, not the Bellman backup. The Q-value for START → GO remains overestimated at 2.85, even though the support-constrained policy actually obtains 0.95.
+
+A more conservative learning method would also address the unsupported values during training.
+
+### **6. Compare their outcomes**
+
+![](figs/chart-bar.png)
+
+
+| Method                | Action sequence    | Return |
+| --------------------- | ------------------ | ------ |
+| Behavior cloning      | START → EXIT       | +0.40  |
+| Naïve offline Q       | START → GO → RISKY | −1.90  |
+| Support-constrained Q | START → GO → SAFE  | +0.95  |
+
+The policies are evaluated using:
+
+```{python}
+#| echo: true
+#| eval: true
+
+def evaluate(policy):
+    s, discount, total = START, 1.0, 0.0
+
+    while s != TERMINAL:
+        a = policy[s]
+        ns, reward, done = step(s, a)
+
+        total += discount * reward
+        discount *= GAMMA
+        s = ns
+
+    return total
+```
+
+Notice that the evaluation uses the actual simulated reward, not the Q-value estimate.
+
+That distinction matters enormously. An estimated Q-value of 2.85 does not mean the policy actually earns 2.85.
+
+### **7. An important qualification about this demonstration**
+
+**The experiment deliberately creates an erroneous Q-value for RISKY to expose the offline RL failure mechanism.**
+
+It does not establish that standard tabular Q-learning always suffers this failure.
+
+For example, change:
+
+```
+q[JUNCTION, RISKY] = 3.0
+```
+
+to:
+
+```
+q[JUNCTION, RISKY] = 0.0
+```
+
+Now, after learning, the Q-table becomes approximately:
+
+| State    | Action 0 | Action 1 |
+| -------- | -------- | -------- |
+| START    | 0.95     | 0.40     |
+| JUNCTION | 1.00     | 0.00     |
+
+Naïve offline Q-learning will also choose GO → SAFE and obtain +0.95.
+
+Why?
+
+Because the unseen RISKY action is no longer overestimated.
+
+Thus, the lesson is not that naïve Q-learning must fail, but that **offline learning cannot correct arbitrary errors in action values when the corresponding actions are absent from the data**.
+
+Furthermore, support-constrained action selection is only a simple teaching device. It is not equivalent to a complete offline RL algorithm such as Conservative Q-Learning (CQL), which uses additional mechanisms to discourage overestimation of unsupported actions.
+
+### **8. Two experiments**
+
+<iframe
+  src="two_experiments_widget.html"
+  title="Interactive Offline RL Experiments"
+  width="100%"
+  height="585"
+  style="border:0; border-radius:12px;"
+  loading="eager">
+</iframe>
+
+
+### **9. Comparison**
+
+Let's compare the three learning philosophies:
+
+| Method                        | What is it trying to learn?                             | Major limitation illustrated                                     |
+| ----------------------------- | ------------------------------------------------------- | ---------------------------------------------------------------- |
+| Behavior cloning              | What action was usually taken?                          | Imitation need not maximize return                               |
+| Naïve offline Q               | Which action has the highest estimated return?          | Unsupported values can be dangerously optimistic                 |
+| Support-constrained offline Q | Which observed action has the highest estimated return? | Restricting actions may overlook genuinely better unseen actions |
+
+A final question :
+
+> *Suppose the RISKY action actually gave a reward of +10 instead of −2. Which policy could discover that from the original dataset?*
+
+:::{.incremental}
+- **Answer: None of them can establish that from the original logged data alone.** The action was never tried. The target policy would need additional evidence, a justified model with reliable generalization, or new interactions under appropriate controls.
+:::
+
+
+It connects directly to behavior cloning and Q-learning while introducing the challenge that motivates modern offline RL:
+
+**How do we improve a policy using historical experience without trusting predictions that the historical experience cannot support?**
+
+
+
+
+
+
+## Demo: three policies from the SAME dataset recap {.scrollable}
+
+
+```{python}
+#| echo: true
+#| eval: true
+
+# python demos/offline_rl_demo.py
+"""
+Offline RL: behavior cloning vs naive offline Q-learning vs support-aware policy.
+
+A small, intentionally constructed MDP. The unseen action at the junction is
+assigned an optimistic starting Q-value to illustrate why unsupported values
+can contaminate bootstrapped offline RL. No online exploration during training.
+"""
+from collections import Counter
+import numpy as np
+
+START, JUNCTION, TERMINAL = 0, 1, 2
+GO, EXIT = 0, 1
+SAFE, RISKY = 0, 1
+ACTION_NAMES = {(START, GO): 'go to junction', (START, EXIT): 'exit early',
+                (JUNCTION, SAFE): 'safe path', (JUNCTION, RISKY): 'unseen risky path'}
+GAMMA = 0.95
+
+
+def step(state, action):
+    if state == START:
+        return (JUNCTION, 0.0, False) if action == GO else (TERMINAL, 0.4, True)
+    if state == JUNCTION:
+        return (TERMINAL, 1.0, True) if action == SAFE else (TERMINAL, -2.0, True)
+    raise ValueError('Cannot act from terminal state')
+
+
+def collect_logged_data(n_episodes=800, seed=123):
+    rng = np.random.default_rng(seed)
+    dataset = []
+    for _ in range(n_episodes):
+        s = START
+        while s != TERMINAL:
+            a = int(rng.random() < 0.70) if s == START else SAFE
+            ns, r, done = step(s, a)
+            dataset.append((s, a, r, ns, done))
+            s = ns
+    return dataset
+
+
+def fit_offline_q(dataset, seed=7, iterations=30000, alpha=0.1):
+    rng = np.random.default_rng(seed)
+    q = np.zeros((2, 2), dtype=float)
+    q[JUNCTION, RISKY] = 3.0  # illustrative OOD overestimate, NOT learned evidence
+    for _ in range(iterations):
+        s, a, r, ns, done = dataset[int(rng.integers(len(dataset)))]
+        target = r if done else r + GAMMA * max(q[ns])
+        q[s, a] += alpha * (target - q[s, a])
+    return q
+
+
+def evaluate(policy):
+    s, discount, total = START, 1.0, 0.0
+    while s != TERMINAL:
+        a = policy[s]
+        ns, reward, done = step(s, a)
+        total += discount * reward
+        discount *= GAMMA
+        s = ns
+    return total
+
+
+def run(verbose=True):
+    data = collect_logged_data()
+    counts = Counter((s, a) for s, a, *_ in data)
+    q = fit_offline_q(data)
+    behavior_policy = {s: max((a for a in range(2)), key=lambda a: counts[(s, a)])
+                       for s in (START, JUNCTION)}
+    naive_policy = {s: int(np.argmax(q[s])) for s in (START, JUNCTION)}
+    supported_policy = {
+        s: max((a for a in range(2) if counts[(s, a)] > 0), key=lambda a: q[s, a])
+        for s in (START, JUNCTION)
+    }
+    policies = {'Behavior cloning (majority action)': behavior_policy,
+                'Naive offline Q (unconstrained)': naive_policy,
+                'Support-constrained offline Q': supported_policy}
+    if verbose:
+        print('Logged action counts:', dict(counts))
+        print('Offline Q-table (start/junction x action0/action1):\n', np.round(q, 3))
+        for name, policy in policies.items():
+            decisions = [ACTION_NAMES[(s, policy[s])] for s in (START, JUNCTION)]
+            print(f'{name:37s} | start={decisions[0]:15s} '
+                  f'junction={decisions[1]:20s} | discounted return={evaluate(policy):+.2f}')
+            print()
+        print('Note: Risky action is not present in the dataset; its large initial Q is an')
+        print('illustrative extrapolation/initialization error, not a standard tabular default.')
+    return {name: evaluate(policy) for name, policy in policies.items()}
+
+
+if __name__ == '__main__':
+    run()
+
+
+```
+
+
+
+
+| Learned policy | Chosen route | Actual discounted return |
+|---|---|---:|
+| Majority-action BC | Early exit | **+0.40** |
+| Naïve offline Q | Junction → risky | **−1.90** |
+| Supported-action offline Q | Junction → safe | **+0.95** |
+
+**Explain the surprise:** The naïve Q policy treats an unseen action as attractive.
+
+::: {.incremental}
+- The risky action starts with optimistic Q=3 to simulate out-of-support extrapolation error. This is an illustrative stress test, not a result that ordinary zero-initialized tabular Q-learning automatically exhibits.
+:::
+
+## Inspect the learned values {.scrollable}
+
+$$Q(\text{junction},\text{safe})\approx 1$$
+$$Q(\text{junction},\text{risky})=3\quad\text{(unsupported estimate)}$$
+$$Q(\text{start},\text{go})\approx0.95\times 3=2.85$$
+
+The overly optimistic value of an **unseen** action drives an unsafe decision.
+
+**Reflection:** Can the dataset tell us whether the risky action yields +10 or −10?
+
+**Answer:** No—its outcome is unidentified by the observations alone.
+
+## A first remedy: restrict policy support {.scrollable}
+
+Choose only actions recorded for the state:
+
+$$\pi(s)=\arg\max_{a\in A_{\mathcal D}(s)}Q(s,a)$$
+
+where $A_{\mathcal D}(s)$ is the set of observed actions at state $s$.
+
+- Prevents choosing the unseen risky route in our **tabular toy**.
+- Can still pick the better **observed** route, unlike majority-action BC.
+- Insufficient in continuous / large state spaces or when data is sparse.
+
+**Real offline RL uses more sophisticated safeguards.**
+
+## Second runnable experiment: electricity load decision {.scrollable}
+This experiment demonstrates one of the most important lessons in Offline Reinforcement Learning:
+
+**An agent cannot reliably discover the value of an action that is completely absent from its historical dataset, even when that action would be highly beneficial.**
+
+The interesting part is that we can substantially improve the learned policy by adding just a few carefully chosen historical observations, without changing the learning algorithm.
+
+Let's walk through the demo code located at `demos/offline_coverage_demo.py` 
+
+## **1. The scenario: Scheduling electricity consumption** {.scrollable}
+
+Imagine managing electricity usage in a commercial building.
+
+Electricity prices fluctuate during the day, and the building controller can choose one of two actions:
+
+- **Keep:** Continue operating equipment according to the normal schedule.
+- **Shift:** Move some electricity consumption to another period to reduce peak-hour demand.
+
+The controller makes decisions under two conditions:
+
+| State      | Meaning                                       |
+| ---------- | --------------------------------------------- |
+| `off_peak` | Electricity demand/prices are relatively low  |
+| `peak`     | Electricity demand/prices are relatively high |
+
+Our objective is to select the action that provides the highest reward, representing a synthetic cost-saving score.
+
+In the code, these are defined as:
+
+```
+STATES = ("off_peak", "peak")
+ACTIONS = ("keep", "shift")
+```
+
+Their numerical representations are:
+
+| Variable   | Value |
+| ---------- | ----- |
+| `off_peak` | 0     |
+| `peak`     | 1     |
+| `keep`     | 0     |
+| `shift`    | 1     |
+
+### **The simulated rewards**
+
+The environment defines:
+
+```
+REWARDS = {
+    (0, 0):  0.35,  # off_peak, keep
+    (0, 1): -0.10,  # off_peak, shift
+    (1, 0): -0.20,  # peak, keep
+    (1, 1):  0.90   # peak, shift
+}
+```
+
+We can visualize these rewards:
+
+![](figs/building-energy.png)
+
+Looking at the table, we can identify the optimal policy:
+
+$$ \pi^*(\text{off_peak})=\text{keep} $$
+
+$$ \pi^*(\text{peak})=\text{shift} $$
+
+But there's a catch.
+
+**The historical controller never selected `Shift` during peak hours!**
+
+That means the true reward of +0.90 exists inside our simulator, but the learner cannot observe it in the original dataset.
+
+This is the central challenge!
+
+## **2. Why this is a contextual bandit instead of a full MDP**  {.scrollable}
+
+The script describes its environment as a *synthetic contextual bandit*.
+
+Recall that standard RL involves sequences of decisions:
+
+$$ s_t \rightarrow a_t \rightarrow r_t \rightarrow s_{t+1} $$
+
+A contextual bandit is a simplified, one-step decision problem:
+
+$$ s \rightarrow a \rightarrow r $$
+
+The agent observes a context, chooses an action, and receives a reward. We do not model how that action changes future states.
+
+For this example, the goal is to learn:
+
+$$ \pi(s)=\arg\max_a \mathbb E[r |  s,a] $$
+
+This simplification is intentional. It isolates the missing-action problem without introducing Bellman updates, discount factors, or long-horizon planning.
+
+In a realistic building, shifting electricity consumption would affect subsequent periods, equipment constraints, and indoor temperatures. A full MDP would be needed to represent those dependencies.
+
+## **3. How the historical data is generated** {.scrollable}
+
+The first major function is:
+
+```{python}
+#| echo: true
+#| eval: false
+
+def logged_data(
+    n=800,
+    add_historical_peak_shift=0,
+    seed=41
+):
+    rng = np.random.default_rng(seed)
+    rows = []
+
+    for _ in range(n):
+        state = int(rng.random() < 0.60)
+
+        action = (
+            0 if state == 1
+            else int(rng.random() < 0.15)
+        )
+
+        reward = (
+            REWARDS[state, action]
+            + rng.normal(0, 0.05)
+        )
+
+        rows.append(
+            (state, action, float(reward))
+        )
+
+    for _ in range(add_historical_peak_shift):
+        rows.append((
+            1, 1,
+            float(
+                REWARDS[1, 1]
+                + rng.normal(0, 0.05)
+            )
+        ))
+
+    return rows
+```
+
+Let's break this into four steps.
+
+### **Step A: Generate the state**
+
+```
+state = int(rng.random() < 0.60)
+```
+
+There is a 60% chance that the observation is from a peak period and a 40% chance that it is off-peak.
+
+Therefore:
+
+$$ P(s=\text{peak})=0.6 $$
+
+$$ P(s=\text{off_peak})=0.4 $$
+
+### **Step B: Let the historical logging policy select the action**
+
+```
+action = (
+    0 if state == 1
+    else int(rng.random() < 0.15)
+)
+```
+
+This defines the behavior policy:
+
+| State    | Keep probability | Shift probability |
+| -------- | ---------------- | ----------------- |
+| Off-peak | 85%              | 15%               |
+| Peak     | 100%             | **0%**            |
+
+Notice the key point.
+
+During peak hours, the action is always 0, meaning Keep.
+
+Consequently:
+
+$$ b(\text{shift}| \text{peak})=0 $$
+
+This is precisely the case we discussed when examining off-policy evaluation.
+
+### **Step C: Calculate the observed reward**
+
+```
+reward = (
+    REWARDS[state, action]
+    + rng.normal(0, 0.05)
+)
+```
+
+The reward consists of the true synthetic reward plus some random Gaussian noise.
+
+For example, an off-peak Keep observation might produce:
+
+$r=0.35+0.02=0.37$
+
+Another observation for the same action might produce:
+
+$r=0.35-0.04=0.31$
+
+The noise simulates natural variability in observed outcomes.
+
+### **Step D: Store the historical observation**
+
+```
+rows.append((state, action, float(reward)))
+```
+
+Each historical record contains: $ (s,a,r) $
+
+Unlike the previous `offline_rl_demo.py`, this experiment does not require `next_state` or `done` because it models only one-step decisions.
+
+## **4. What data did we actually collect?** {.scrollable}
+
+With the default seed and 800 observations, we obtained:
+
+![](figs/chart-bar_peak_offpeak.png)
+
+Actual counts from the default 800-record simulated dataset.
+
+| State     | Keep    | Shift  | Total   |
+| --------- | ------- | ------ | ------- |
+| Off-peak  | 290     | 62     | 352     |
+| Peak      | 448     | **0**  | 448     |
+| **Total** | **738** | **62** | **800** |
+
+Although the simulator assigns a 60% probability to peak periods, this particular random sample contains 448 peak records (56%). That is normal sampling variability.
+
+The important finding is:
+
+$N(\text{peak},\text{shift})=0$
+
+The model has historical evidence for three of the four possible state-action combinations, but no direct evidence for the fourth.
+
+Increasing the number of observations collected under this same deterministic peak-hour policy would not fill that gap.
+
+## **5. How does the agent learn?**`train_policies()` {.scrollable}
+
+The next function takes the historical dataset and creates two policies.
+
+```{python}
+#| echo: true
+#| eval: false
+def train_policies(data):
+    counts = Counter(
+        (s, a) for s, a, r in data
+    )
+
+    rewards = defaultdict(list)
+
+    for s, a, r in data:
+        rewards[(s, a)].append(r)
+
+    bc = {
+        s: max(
+            range(2),
+            key=lambda a: counts[(s, a)]
+        )
+        for s in range(2)
+    }
+
+    supported = {
+        s: max(
+            (
+                a for a in range(2)
+                if counts[(s, a)] > 0
+            ),
+            key=lambda a: np.mean(rewards[(s, a)])
+        )
+        for s in range(2)
+    }
+
+    return counts, bc, supported
+```
+
+There are two different learning strategies.
+
+### **Policy A: Behavior cloning**
+
+```{python}
+#| echo: true
+#| eval: false
+bc = {
+    s: max(
+        range(2),
+        key=lambda a: counts[(s, a)]
+    )
+    for s in range(2)
+}
+```
+
+This is the same idea as the majority-action behavior cloning example in the previous demonstration.
+
+For each state, the policy chooses the action that appeared most frequently in the historical data:
+
+$$ \pi\_{BC}(s)=\arg\max_a N(s,a) $$
+
+For off-peak hours, Keep appeared 290 times versus 62 Shift observations.
+
+For peak hours, Keep appeared 448 times versus zero Shift observations.
+
+Therefore:
+
+$$ \pi\_{BC}(\text{off_peak})=\text{keep} $$
+
+$$ \pi\_{BC}(\text{peak})=\text{keep} $$
+
+Behavior cloning has no incentive to discover a different action because it is only imitating what the historical controller usually did.
+
+### **Policy B: Support-aware reward maximization**
+
+```
+supported = {
+    s: max(
+        (
+            a for a in range(2)
+            if counts[(s, a)] > 0
+        ),
+        key=lambda a: np.mean(rewards[(s, a)])
+    )
+    for s in range(2)
+}
+```
+
+This method works differently.
+
+Rather than choosing the most common action, it identifies the actions observed in each state and selects the one with the highest average recorded reward.
+
+Mathematically:
+
+$$ \hat R(s,a)= \frac{1}{N(s,a)} \sum_{i:(s_i,a_i)=(s,a)}r_i $$
+
+and:
+
+$$ \pi\_{\mathrm{supported}}(s)= \arg\max_{a:N(s,a)>0}\hat R(s,a) $$
+
+This is a simple form of offline reward optimization for our one-step bandit problem.
+
+Using the actual generated dataset, the estimated average rewards are:
+
+| State    | Keep (observed mean) | Shift (observed mean) |
+| -------- | -------------------- | --------------------- |
+| Off-peak | +0.3454              | −0.0878               |
+| Peak     | −0.2009              | **Unknown**           |
+
+What should the support-aware policy do?
+
+For off-peak hours, Keep is clearly better according to the recorded evidence.
+
+For peak hours, Keep is the only action supported by the data.
+
+Therefore:
+
+$$ \boxed{ \pi_{\mathrm{supported}}= \{\text{off_peak: keep},\ \text{peak: keep}\} } $$
+
+Notice something interesting.
+
+**Even though the true reward for peak-hour Shift is +0.90, the agent cannot discover that action from the original historical data.**
+
+That is the intended limitation.
+
+## **6. What changes when we add 12 historical observations?** {.scrollable}
+
+Now comes the most interesting part of the experiment.
+
+In `run()`, we generate two datasets:
+
+```
+baseline = logged_data()
+
+expanded = logged_data(
+    add_historical_peak_shift=12
+)
+```
+
+The first dataset contains the original 800 historical observations.
+
+The second contains the exact same 800 observations **plus 12 additional historical peak-hour Shift records**.
+
+The 12 new records are generated by:
+
+```
+for _ in range(add_historical_peak_shift):
+    rows.append((
+        1,
+        1,
+        float(
+            REWARDS[1, 1]
+            + rng.normal(0, 0.05)
+        )
+    ))
+```
+
+Each new record represents:
+
+$$ (s=\text{peak},\ a=\text{shift},\ r\approx0.90) $$
+
+These are simulated additional records representing data that could have been collected by a different historical policy. They are not actions explored by the learner during training.
+
+The state-action counts now become:
+
+| State    | Keep | Shift  |
+| -------- | ---- | ------ |
+| Off-peak | 290  | 62     |
+| Peak     | 448  | **12** |
+
+For the first time, the support-aware policy has some direct evidence of what happens when equipment is shifted during peak hours.
+
+The estimated mean rewards now look like this:
+
+| State    | Keep    | Shift       |
+| -------- | ------- | ----------- |
+| Off-peak | +0.3454 | −0.0878     |
+| Peak     | −0.2009 | **+0.8956** |
+
+Suddenly, the learned policy changes:
+
+$$ \boxed{ \pi_{\mathrm{supported}}(\text{peak})=\text{shift} } $$
+
+The key observation is that **we haven't changed the learning algorithm at all**.
+
+We changed the information available to it.
+
+This is the difference between collecting more data and collecting *more informative data*.
+
+## **7. How are the policies evaluated?** {.scrollable}
+
+The final comparison uses the function:
+
+```
+def expected_reward(policy):
+    return (
+        0.40 * REWARDS[0, policy[0]]
+        + 0.60 * REWARDS[1, policy[1]]
+    )
+```
+
+Why the constants `0.40` and `0.60`?
+
+Because we defined the environment so that 40% of decisions occur off-peak and 60% occur during peak periods.
+
+The expected reward of a policy is:
+
+$$ V(\pi)= 0.4R(\text{off_peak},\pi(\text{off_peak})) + 0.6R(\text{peak},\pi(\text{peak})) $$
+
+### **Before adding observations**
+
+The support-aware policy chooses Keep in both states:
+
+$$ V(\pi_0) = 0.4(0.35)+0.6(-0.20) $$
+
+$$ =0.14-0.12 $$
+
+$$ \boxed{V(\pi_0)=0.02} $$
+
+### **After adding observations**
+
+The new support-aware policy chooses Keep during off-peak hours and Shift during peak hours:
+
+$$ V(\pi_1) = 0.4(0.35)+0.6(0.90) $$
+
+$$ =0.14+0.54 $$
+
+$$ \boxed{V(\pi_1)=0.68} $$
+
+Expected reward before and after adding historical coverage
+
+![](figs/expected_reward.png)
+
+Simulator-derived expected rewards. The +0.66 difference is measured in artificial reward units, not dollars or a verified energy-cost reduction.
+
+This is precisely why the program outputs:
+
+```
+Expected reward before extra coverage: 0.02
+Expected reward after extra coverage:  0.68
+```
+
+**An important subtlety:** The `expected_reward()` function has access to the simulator's true reward table. This is essentially an oracle evaluation of the learned decisions, not a real-world off-policy evaluation algorithm. In practice, we would not know the true reward of every state-action pair.
+
+## **8. Understanding**`run()`** and the generated figure** {.scrollable}
+
+The `run()` function brings everything together.
+
+```
+def run(output=None):
+    baseline = logged_data()
+
+    expanded = logged_data(
+        add_historical_peak_shift=12
+    )
+
+    count0, bc0, supp0 = train_policies(baseline)
+    count1, bc1, supp1 = train_policies(expanded)
+
+    # Prints policies and expected returns
+    # ...
+```
+
+The important distinction is:
+
+`bc0` and `supp0` are learned using the original dataset, while `bc1` and `supp1` are learned using the expanded historical dataset.
+
+You can run the program as shown below:
+
+```
+python demos/offline_coverage_demo.py \
+  --output figures/offline_coverage.png
+```
+
+The generated figure is:
+
+![](figs/gen_fig.png)
+
+Action coverage by state showing 290 Keep and 62 Shift off-peak observations, but 448 Keep and zero Shift peak-hour observations
+
+The figure visualizes only the **original dataset**, not the expanded one. That's why peak-hour Shift remains at zero in the plotted bars, even though the program later adds 12 records and trains a second policy.
+
+
+## **9. Why is this result interesting—and what doesn't it prove?** {.scrollable}
+
+The experiment demonstrates that missing action coverage can prevent policy improvement even when the learner has an otherwise reasonable reward-maximization rule.
+
+But it also makes several simplifying assumptions.
+
+| Assumption in the demo                                       | Real-world complication                                                                       |
+| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| Only two states and two actions                              | Building control involves temperatures, occupancy, weather, prices, and equipment constraints |
+| Actions have immediate rewards                               | Shifting electricity consumption affects later periods                                        |
+| Rewards are known to the simulator                           | True consequences of untried actions are generally unknown                                    |
+| Extra observations have the same reward-generating mechanism | Data from different policies may differ in important, confounded ways                         |
+| 12 observations are sufficient to change the learned action  | A small sample may be noisy, unrepresentative, or unsafe to trust                             |
+
+Why do 12 observations work so well here?
+
+Because the gap between the two peak-hour actions is enormous:
+
+$$ 0.90-(-0.20)=1.10 $$
+
+And the simulated reward noise is relatively small, with standard deviation 0.05.
+
+In a realistic problem, where rewards have high variance or the difference between actions is small, 12 observations may be nowhere near sufficient.
+
+Also, the implementation is not a full Q-learning algorithm. It uses average rewards in a contextual bandit. There are no Bellman updates or bootstrapped Q-values. That distinction is worth emphasizing when students compare this script with `offline_rl_demo.py`.
+
+## **10. Three questions remain ... ** {.scrollable}
+
+**Question 1: Why doesn't collecting another 10,000 records from the original logging policy solve the problem?**
+
+Because the original logging policy never chooses Shift during peak hours. Increasing the number of observations from that same policy still provides no evidence about the missing action.
+
+**Question 2: Suppose we add 12 observations, but all were collected on unusually mild days. Should we trust the results?**
+
+Not necessarily. The Shift action might appear beneficial because of differences in weather rather than the action itself. We would need appropriate context variables and a credible data-collection and evaluation process.
+
+**Question 3: Why does behavior cloning behave differently from support-aware reward maximization?**
+
+Behavior cloning chooses the most frequent historical action, whereas support-aware reward maximization chooses the highest-average-reward action among observed actions. Even after adding 12 peak-hour Shift records, majority-action BC still chooses Keep, because 448 Keep records outnumber 12 Shift records.
+
+## **11. Connecting with our earlier experiment ** {.scrollable}
+
+The two examples serve complementary purposes.
+
+| Experiment                 | Main problem illustrated                                                                     |
+| -------------------------- | -------------------------------------------------------------------------------------------- |
+| `offline_rl_demo.py`       | An unsupported, overestimated action value can cause a learned policy to make a bad decision |
+| `offline_coverage_demo.py` | A good action may remain undiscoverable because the logging policy never selected it         |
+
+The first demonstrates the danger of **overconfidence about unseen actions**.
+
+The second demonstrates the opportunity cost of **having no evidence about potentially valuable actions**.
+
+These create an interesting tension in `offline RL`.
+
+We do not want our agents to recklessly select unsupported actions, but we also don't want them to be permanently limited to the behavior of the historical controller.
+
+That tension motivates methods such as Conservative Q-Learning (CQL), Implicit Q-Learning (IQL), careful offline evaluation, and thoughtful data collection.
+
+
+> Suppose you have a million historical decisions from a conservative controller and only a thousand decisions from a carefully designed exploratory controller. Which dataset is better for offline RL?
+
+:::{.incremental}
+- The answer is that neither is automatically better. It depends on state-action coverage, outcome quality, the target policy, statistical uncertainty, and whether the data-collection process supports valid evaluation.
+- **The main lesson: Offline RL is not simply about learning from more historical experience. It is about learning what the available historical experience can actually justify.**
+:::
+
+
+
+
+
+## Second runnable experiment: electricity load decisions recap {.scrollable}
+
+This **synthetic contextual bandit** is the one-step special case of offline RL.
+
+- Context: `off_peak` or `peak`
+- Action: `keep` or `shift`
+- Outcome: a synthetic one-step cost-saving reward
+- Existing logs: **0 peak-hour `shift` observations**
+
+```{python}
+#| echo: true
+#| eval: false
+
+# filename: demos/offline_coverage_demo.py
+"""Synthetic contextual-bandit example: missing action coverage in logged electricity decisions.
+A contextual bandit (one-step horizon) is a special case of offline RL.
+No learner interacts with the simulated environment during training.
+"""
+import argparse
+from collections import Counter, defaultdict
+from pathlib import Path
+import numpy as np
+import matplotlib.pyplot as plt
+
+STATES = ("off_peak", "peak")
+ACTIONS = ("keep", "shift")
+# Synthetic rewards: not real utility or grid measurements.
+REWARDS = {(0, 0): 0.35, (0, 1): -0.10,
+           (1, 0): -0.20, (1, 1): 0.90}
+
+def logged_data(n=800, add_historical_peak_shift=0, seed=41):
+    rng = np.random.default_rng(seed)
+    rows = []
+    for _ in range(n):
+        state = int(rng.random() < 0.60)  # 60% peak hours
+        action = 0 if state == 1 else int(rng.random() < 0.15)
+        reward = REWARDS[state, action] + rng.normal(0, 0.05)
+        rows.append((state, action, float(reward)))
+    # The supplementary rows could come from a DIFFERENT historical logging policy.
+    # They are not collected by the training algorithm.
+    for _ in range(add_historical_peak_shift):
+        rows.append((1, 1, float(REWARDS[1, 1] + rng.normal(0, 0.05))))
+    return rows
+
+def train_policies(data):
+    counts = Counter((s, a) for s, a, r in data)
+    rewards = defaultdict(list)
+    for s, a, r in data:
+        rewards[(s, a)].append(r)
+    bc = {s: max(range(2), key=lambda a: counts[(s, a)]) for s in range(2)}
+    supported = {
+        s: max((a for a in range(2) if counts[(s, a)] > 0),
+               key=lambda a: np.mean(rewards[(s, a)]))
+        for s in range(2)
+    }
+    return counts, bc, supported
+
+def expected_reward(policy):
+    return 0.40 * REWARDS[0, policy[0]] + 0.60 * REWARDS[1, policy[1]]
+
+def run(output=None):
+    baseline = logged_data()
+    expanded = logged_data(add_historical_peak_shift=12)
+    count0, bc0, supp0 = train_policies(baseline)
+    count1, bc1, supp1 = train_policies(expanded)
+    print("Scenario: energy-load scheduling (synthetic contextual bandit)")
+    print("Original counts:", {f"{STATES[s]} / {ACTIONS[a]}": count0[(s,a)] for s in range(2) for a in range(2)})
+    print("Original majority-action BC:", {STATES[s]: ACTIONS[bc0[s]] for s in range(2)})
+    print("Original support-aware policy:", {STATES[s]: ACTIONS[supp0[s]] for s in range(2)})
+    print("Historical-data-expanded policy:", {STATES[s]: ACTIONS[supp1[s]] for s in range(2)})
+    print("Expected reward before extra coverage:", round(expected_reward(supp0), 3))
+    print("Expected reward after extra coverage: ", round(expected_reward(supp1), 3))
+    if output:
+        fig, ax = plt.subplots(figsize=(7.4, 3.6))
+        xs=np.arange(2); w=0.33
+        ax.bar(xs-w/2, [count0[(s,0)] for s in range(2)], w, label="Keep")
+        ax.bar(xs+w/2, [count0[(s,1)] for s in range(2)], w, label="Shift")
+        ax.set_xticks(xs, ['Off-peak', 'Peak'])
+        ax.set_ylabel('Number of logged decisions')
+        ax.set_title('Missing support: no logged peak-hour shifting')
+        ax.legend(); fig.tight_layout()
+        Path(output).parent.mkdir(parents=True, exist_ok=True)
+        fig.savefig(output, dpi=165); plt.close(fig)
+    assert count0[(1,1)] == 0
+    assert supp0[1] == 0 and supp1[1] == 1
+    return {"original": expected_reward(supp0), "extra_coverage": expected_reward(supp1)}
+
+if __name__ == '__main__':
+    p=argparse.ArgumentParser(); 
+    p.add_argument('--output', default=None)
+    args=p.parse_args(); 
+    run(args.output)
+
+```
+
+Run the code as follows:
+
+```bash
+# From the package root:
+python demos/offline_coverage_demo.py --output figures/offline_coverage.png
+```
+
+
+
+**Predict:** Can reward optimization discover the unseen peak-hour action just from the original logs?
+
+## Look at the missing action coverage {.scrollable}
+
+![](figs/offline_coverage.png){fig-alt="Bar chart of logged Keep and Shift actions. Peak has zero Shift examples." width="84%"}
+
+The **peak / shift** outcome is not identifiable from this data alone.
+
+Adding 12 records from an **earlier, different historical data collection policy** changes the supported decision, but it does not prove that 12 is generally sufficient.
+
+::: {.notes}
+Simulation-only experiment. In our fixed synthetic rewards, the support-aware policy's expected reward moves 0.02 → 0.68. This is an illustrative value-of-coverage exercise, not evidence of a real cost-saving rate.
+:::
+
+## Practical lesson: rare actions and rare states {.scrollable}
+
+```python
+# In the offline_coverage_demo.py output:
+# original dataset: peak / shift = 0 records
+# expanded historical dataset: peak / shift = 12
+```
+
+A **new logging policy** may create useful support for future offline training, but trying unsupported actions on a safety-critical system is **not** a safe data-collection recommendation.
+
+**What else is needed?** Reliable reward definitions, uncertainty estimates, evaluation protocols, and human supervision.
+
+## How real offline RL protects against overestimation {.scrollable}
+
+| Strategy | What it changes | Limitation |
+|---|---|---|
+| Behavior constraints | Keep policy near logged actions | Can block genuine improvement |
+| Conservative Q-Learning (CQL) | Penalize overly high off-data Q values | Conservative bias; tuning required |
+| Implicit Q-Learning (IQL) | Avoid explicit Q queries at unseen actions during training | Still limited by dataset quality |
+| Fitted Q Evaluation | Estimate return of candidate policy from logs | Off-policy evaluation can be uncertain |
+
+**None creates evidence for a completely unseen action.**
+
+## Notable research result 1: CQL on fixed datasets {.scrollable}
+
+**Conservative Q-Learning** (Kumar et al., NeurIPS 2020) addressed a key failure of naïve offline Q-learning: action-distribution shift and exaggerated Q values.
+
+- Demonstrated improvements on challenging **D4RL** benchmarks including navigation/manipulation tasks.
+- This is success on *specified offline benchmarks*, not proof of safety in uncontrolled deployments.
+
+Sources: [CQL original paper](https://proceedings.neurips.cc/paper/2020/hash/0d2b2061826a5df3221116a5085a6052-Abstract.html) · [Google Research analysis](https://www.research.google/blog/tackling-open-challenges-in-offline-reinforcement-learning/)
+
+::: {.notes}
+Ask: Why can't a replay buffer solve the extrapolation error by itself? Replaying known transitions never supplies direct evidence of a missing action.
+:::
+
+## Notable research result 2: Dexterous robots from logs {.scrollable}
+
+**Real Robot Challenge 2022:** Participants learned robotic cube manipulation policies from recorded real-world TriFinger data.
+
+- Tasks: **push** a cube, or **lift** it to a desired pose.
+- Methods learned offline; policies were evaluated in simulation and on actual robot hardware through a controlled evaluation protocol.
+- A useful research example showing offline data can support physical manipulation tasks—not a guarantee of universal success.
+
+<video autoplay="true" loop="true" controls="true" muted="true" width="100%">
+<source src="figs/pushing.mp4">
+</video>
+
+<video autoplay="true" loop="true" controls="true" muted="true" width="100%">
+<source src="figs/lifting.mp4">
+</video>
+
+
+Source: [Challenge paper (PMLR, 2023)](https://proceedings.mlr.press/v220/gurtler23a.html)
+
+Website: [https://real-robot-challenge.com/](https://real-robot-challenge.com/)
+
+## Offline RL production checklist {.scrollable}
+
+The purpose of the **Offline RL Production Checklist** is to answer one critical question:
+
+**Just because an offline RL algorithm successfully learned a policy from historical data, does that mean we should trust it to make decisions in the real world?**
+
+Not necessarily.
+
+Recall our `offline_rl_demo.py`. We trained three policies using the same historical dataset:
+
+| Policy                                 | Actual discounted return |
+| -------------------------------------- | ------------------------ |
+| Behavior cloning                       | +0.40                    |
+| Naïve offline Q-learning               | −1.90                    |
+| Support-constrained offline Q-learning | +0.95                    |
+
+The support-constrained policy performed best in our small simulation. But what if this were a real warehouse robot carrying fragile, expensive equipment?
+
+Would a return of +0.95 be enough evidence to deploy it?
+
+:::{.incremental}
+- **No.** We need to validate the data, training procedure, policy evaluation, and real-world safety before deployment.
+:::
+
+
+## **1. Are states, actions, rewards, and terminal flags recorded correctly?** {.scrollable}
+
+Every offline RL algorithm relies on historical transitions, typically represented as:
+
+$$
+\mathcal D=\{(s_t,a_t,r_t,s\_{t+1},d_t)\}
+$$
+
+Where:
+
+- $s_t$: The state before an action
+- $a_t$: The action the previous controller took
+- $r_t$: The resulting reward
+- $s_{t+1}$: The next observed state
+- $d_t$: Whether the episode terminated
+
+### **Example: Warehouse robot**
+
+Suppose a robot attempts to pick up fragile objects.
+
+One logged transition might look like:
+
+```{python}
+#| echo: true
+#| eval: false
+transition = {
+    "state": {
+        "gripper_position": [0.2, 0.5],
+        "object_distance": 0.10
+    },
+    "action": "close_gripper",
+    "reward": 1.0,
+    "next_state": {
+        "gripper_position": [0.2, 0.5],
+        "object_distance": 0.10
+    },
+    "done": False
+}
+```
+
+A reward of +1 indicates that the robot successfully grasped the object.
+
+However, suppose it dropped the object two seconds later. The immediate reward may be positive even though the entire task failed.
+
+That's why **reward design and accurate episode recording matter**.
+
+Other possible problems include incorrectly synchronized camera frames and actions, missing collision penalties, or episodes marked terminal when the robot was merely interrupted.
+
+### **Practical implementation check**
+
+```{python}
+#| echo: true
+#| eval: false
+
+def validate_transition(t):
+    assert "state" in t
+    assert "action" in t
+    assert "reward" in t
+    assert "next_state" in t
+    assert "done" in t
+
+    assert isinstance(t["reward"], (int, float))
+    assert isinstance(t["done"], bool)
+```
+
+This catches basic data-format problems, not whether the logged transition is semantically correct. Production validation would also check timestamps, valid actions, reward calculations, missing observations, and episode boundaries.
+
+> ** What happens if a collision is mistakenly recorded as a successful action with a positive reward?
+
+The agent might actively learn to repeat the collision-producing behavior.
+
+## **2. Are trajectories split by time or episode, rather than randomly splitting individual steps?** {.scrollable}
+
+This concerns **data leakage**.
+
+You already understand training and testing splits from machine learning. But RL data has an additional complication: transitions from the same episode are highly correlated.
+
+### **Example: Autonomous robot navigation**
+
+Suppose a robot navigates through a hallway. We record the following trajectory:
+
+![](figs/steps-n-episodes.png)
+
+Suppose we randomly split individual transitions:
+
+| Transition               | Dataset  |
+| ------------------------ | -------- |
+| $s_0\rightarrow s_1$ | Training |
+| $s_1\rightarrow s_2$ | Testing  |
+| $s_2\rightarrow s_3$ | Training |
+
+The training and testing sets now contain overlapping and nearly identical states from the same trajectory.
+
+As a result, the agent might perform well in offline testing because it has seen very similar experiences.
+
+But it may fail in a completely different hallway.
+
+### **Better approach**
+
+Split by entire episodes:
+
+```{python}
+#| echo: true
+#| eval: false
+
+train_episodes = episodes[:800]
+test_episodes = episodes[800:]
+```
+
+Every transition from a particular episode remains in one partition.
+
+For longitudinal datasets, consider chronological splits:
+
+- Train using earlier experience.
+- Validate using a later period.
+- Test using the most recent held-out period.
+
+This is useful when the environment changes over time, such as changing electricity prices or traffic patterns.
+
+**Important nuance:** An episode-level split reduces leakage but does not automatically provide valid estimates of a new policy's return. Logged test trajectories were still generated by the historical policy.
+
+## **3. Do important states and actions have meaningful coverage?** {.scrollable}
+
+### **Example: Autonomous warehouse robot**
+
+Suppose the historical dataset contains the following observations:
+
+| State                | Action     | Number of examples |
+| -------------------- | ---------- | ------------------ |
+| Approaching obstacle | Turn left  | 5,000              |
+| Approaching obstacle | Turn right | 200                |
+| Approaching obstacle | Accelerate | 0                  |
+
+Now suppose an offline Q-learning agent estimates:
+
+$$ Q(s,\text{Accelerate})=10 $$
+
+while:
+
+$$ Q(s,\text{Turn left})=5 $$
+
+Should the robot accelerate?
+
+:::{.incremental}
+- No—not on the strength of these estimates alone. The dataset never recorded what happens when the robot accelerates toward an obstacle. The estimated Q-value might be completely incorrect.
+:::
+
+
+
+### **Why a large dataset isn't sufficient**
+
+Imagine that we collect one million additional records of the robot turning left.
+
+We still have no observations of acceleration in that state.
+
+The number of records increases dramatically, but action coverage has not improved.
+
+This illustrates the idea of *support*:
+
+$$ \pi(a | s)>0 \implies \pi_b(a |  s)>0 $$
+
+For policy evaluation using logged experience, any action a target policy might take needs adequate support under the behavior policy.
+
+In practice, positive support alone isn't enough. An action observed only once can have a highly uncertain value.
+
+Also, in continuous state spaces, exact state-action pairs rarely repeat, so coverage must be assessed using neighborhoods, representations, density estimates, or other suitable techniques.
+
+### **Practical check**
+
+```{python}
+#| echo: true
+#| eval: false
+from collections import Counter
+
+counts = Counter(
+    (s, a) for s, a, r, ns, done in dataset
+)
+
+for state in [START, JUNCTION]:
+    for action in [0, 1]:
+        print(
+            state,
+            action,
+            counts[(state, action)]
+        )
+```
+
+This is exactly the type of check we used in `offline_rl_demo.py`.
+
+## **4. Is the logging policy known or estimable?** {.scrollable}
+
+It asks:
+
+**Who generated the historical data, how were actions selected, and can we reconstruct the selection process?**
+
+Let's revisit the electricity load-shifting example.
+
+Suppose a building manager usually runs a cooling system according to a fixed schedule.
+
+The historical logging policy might be:
+
+$$ \pi_b(\text{Keep} | \text{Peak})=0.9 $$
+
+$$ \pi_b(\text{Shift} | \text{Peak})=0.1 $$
+
+If we know those probabilities, we can begin to evaluate alternative policies with methods such as importance sampling.
+
+But suppose the manager sometimes chooses Shift based on additional factors:
+
+- Expected weather
+- Building occupancy
+- Equipment maintenance conditions
+- Personal experience with the system
+
+If these factors are not recorded, the apparent relationships between actions and outcomes may be misleading.
+
+### **Why logging probabilities matter**
+
+Imagine we want to evaluate a new policy that always chooses Shift during peak hours:
+
+$$ \pi(\text{Shift} | \text{Peak})=1 $$
+
+If the logging policy selected Shift 10% of the time, the importance weight for an observed peak-hour Shift decision is:
+
+$$ w=\frac{\pi(a | s)}{\pi_b(a | s)} =\frac{1}{0.1}=10 $$
+
+If the logging policy selected Shift only 1% of the time, the weight becomes 100.
+
+Large importance weights can produce high-variance policy evaluation estimates.
+
+And if the historical logging policy never selected Shift:
+
+$$ \pi_b(\text{Shift} | \text{Peak})=0 $$
+
+we cannot use standard importance sampling to recover an unbiased estimate of that unsupported target action.
+
+Knowing the logging policy helps us understand not only what data was collected, but also what policy comparisons the data can credibly support.
+
+## **5. Is off-policy evaluation credible, with uncertainty?** {.scrollable}
+
+This is arguably the most important checklist item before real deployment.
+
+**Off-policy evaluation (OPE)** tries to estimate how a new policy would perform using experience collected under an older policy, without executing the new policy in the real environment.
+
+### **Why this is different from ordinary model validation**
+
+Suppose our offline RL agent has learned:
+
+$$ Q(s,a)=15 $$
+
+Does this mean we know that taking action $a$ will produce a return of 15?
+
+:::{.incremental}
+- No. That's a prediction.
+:::
+
+In our `offline_rl_demo.py`, we could directly evaluate the three policies because we had access to the synthetic environment's `step()` function.
+
+But in a real hospital, warehouse, or electrical grid, safely trying every proposed policy may not be possible.
+
+That's where OPE becomes important.
+
+### **A simple illustration: Importance Sampling**
+
+For a one-step decision problem, assuming a suitable data-collection process and adequate support, we can estimate the target policy's expected reward as:
+
+$$ \hat V_{\mathrm{IPS}}(\pi) = \frac{1}{N} \sum_{i=1}^{N} \frac{\pi(a_i | s_i)} {\pi_b(a_i | s_i)} r_i $$
+
+This formula weights each historical reward according to how likely the target policy would have been to choose that action compared with the logging policy.
+
+For full sequential RL problems, OPE becomes more challenging because decisions affect future states. Methods include trajectory importance sampling, weighted estimators, fitted Q-evaluation, and doubly robust approaches.
+
+### **But what about uncertainty?**
+
+Consider two hypothetical evaluations:
+
+Illustrative off-policy evaluation results
+
+![](figs/OPE.png)
+
+Both policies have an illustrative point estimate of 4.5. Policy A has a much wider uncertainty interval than Policy B. The intervals are illustrative, not computed from data.
+
+A point estimate alone does not reveal how trustworthy the result is.
+
+In practice, we should report uncertainty intervals, compare against existing baseline policies, and investigate how sensitive our conclusions are to model assumptions.
+
+**Crucially, an OPE estimate—even with a narrow confidence interval—does not guarantee real-world safety.** If support or identification assumptions are violated, the estimate may be systematically wrong.
+
+## **6. Is there a simulator, shadow mode, or controlled safety gate?** {.scrollable}
+
+Even when the first five checks look satisfactory, we should not immediately place the learned policy in full control.
+
+The final checklist item concerns **safe deployment procedures**.
+
+For a warehouse robot, consider the following stages.
+
+A STAGED VALIDATION PATH
+
+![](figs/offline-eval.png)
+
+Each stage answers a different question.
+
+Simulation tests behavior in a virtual approximation of the real environment. However, errors in the simulator can make an unsafe policy look successful.
+
+Shadow mode allows a new policy to observe real states and propose actions while the existing controller remains in charge. It can reveal disagreement and software problems, but it **does not directly measure the consequences of actions that were never taken**.
+
+Controlled testing provides limited real-world evidence while preserving safeguards.
+
+For safety-critical applications, deployment also requires domain-specific validation, oversight, and applicable regulatory requirements; this checklist is not a substitute for those procedures.
+
+## **Applying the checklist to our original three-policy demo** {.scrollable}
+
+Here is how I would connect all six checks back to `offline_rl_demo.py`.
+
+| Checklist item           | What happened in our demonstration?                               | Interpretation                                    |
+| ------------------------ | ----------------------------------------------------------------- | ------------------------------------------------- |
+| 1. Correct transitions   | Synthetic environment provides exact states, actions, and rewards | No recording error in this toy example            |
+| 2. Proper data splits    | No held-out trajectory split is used                              | Not a generalization experiment                   |
+| 3. Action coverage       | RISKY never occurs in the logs                                    | Serious coverage gap                              |
+| 4. Logging policy        | We know the 70% EXIT / 30% GO behavior                            | Data-collection process is known                  |
+| 5. Off-policy evaluation | We evaluate directly using the simulator                          | True toy returns, not a real-world OPE validation |
+| 6. Deployment safeguards | No actual robot or system is involved                             | Real-world safety remains untested                |
+
+Notice something important.
+
+Although the support-constrained policy achieves the best return (+0.95), this experiment **does not establish that the same method is safe for deployment in a real-world application**.
+
+It only demonstrates a useful principle under a very simple, fully known environment.
+
+## **A scenario to test** {.scrollable}
+
+A company develops an offline RL controller to optimize electricity consumption in a commercial building. It has collected five years of historical data and reports that the learned policy reduces predicted electricity cost by 20%.
+
+However:
+
+- The dataset contains almost no examples of aggressive load shifting.
+- Weather information is incomplete.
+- The evaluation relies only on predicted Q-values.
+- The new controller has never been tested in simulation.
+
+**Question:** Should the company deploy the controller immediately? Identify which checklist items are problematic.
+
+:::{.incremental}
+-  No. The company has problems with action coverage (3), possibly incomplete state information and confounding (1 and 4), inadequate policy evaluation (5), and missing predeployment validation (6). Additional evidence is necessary before operational use.
+- The reported 20% reduction is merely a predicted improvement, not a demonstrated reduction in real electricity costs.
+:::
+
+
+
+## **Notes** {.scrollable}
+
+
+$$ \boxed{ \text{High predicted reward} \not\Rightarrow \text{Safe or successful deployment} } $$
+
+A good offline RL researcher should be able to answer three questions:
+
+**What did the agent learn?** The policy and value estimates.
+
+**Why should we trust its decisions?** The evidence supplied by logged data, coverage, and defensible evaluation.
+
+**What happens if it is wrong?** The safety constraints, monitoring, human oversight, and fallback mechanisms.
+
+
+## Offline RL production checklist recap {.scrollable}
+
+**Before calling a policy deployable, ask:**
+
+1. Are states, actions, rewards and terminals recorded correctly?
+2. Are trajectories split by time/episode—not individual, correlated steps?
+3. Do important states/actions have meaningful coverage?
+4. Is the logging policy known or estimable?
+5. Is off-policy evaluation credible, with uncertainty?
+6. Is there a simulator, shadow mode or controlled safety gate?
+
+## A second kind of evaluation: off-policy estimation {.scrollable}
+
+In a one-step contextual bandit with known logging probability $b(a | s)$, importance weighting gives a conceptual estimator:
+
+$$\hat V_{\mathrm{IPS}}(\pi)=\frac{1}{N}\sum_{i=1}^N\frac{\pi(a_i | s_i)}{b(a_i | s_i)}r_i.$$
+
+- Requires **support**: if $\pi(a | s)>0$, then $b(a | s)>0$.
+- Large weights can produce high variance; unobserved confounding can invalidate assumptions.
+- For long-horizon RL, evaluation is more challenging.
+
+**Question:** What happens if $b(\text{shift} | \text{peak})=0$?
+
+:::{.incremental}
+- It highlights a fundamental limitation of Off-Policy Evaluation (OPE): we cannot reliably evaluate a target policy using importance sampling if it chooses an action that the historical logging policy never took in that state.
+- Because the ratio would be undefined. This violates the **support (or positivity) assumption**: $\boxed{ \pi(a\mid s)>0 \implies b(a\mid s)>0 }$. In words: *Every action that the target policy might choose in a relevant state must have a nonzero probability of being selected by the logging policy.*
+
+- It means that the historical controller never chooses to shift electricity consumption during peak hours.
+:::
+
+**What can we do about it?**
+There are several possible approaches:
+
+1. **Constrain the learned policy to supported actions.** If Shift is completely absent, the agent avoids recommending it based on unsupported estimates. This is related to the motivation for conservative offline RL methods.
+
+2. **Collect additional data safely.** In a controllable environment, the building operator could conduct carefully designed, supervised load-shifting experiments to observe the missing action.
+
+3. **Use a validated simulator or dynamics model.** A sufficiently reliable physical model may predict the effects of shifting electricity loads. However, this introduces assumptions and model uncertainty; the value is no longer identified solely by the historical observations.
+
+4. **Acknowledge the limitation.** Sometimes the correct conclusion is that the available data cannot support evaluation of the proposed policy.
+
+
+## Real methods: conservative value learning {.scrollable}
+
+**Conservative Q-Learning (CQL)** tries to avoid overly optimistic values for actions unsupported by the dataset.
+
+A conceptual objective:
+
+$$\underbrace{L_{\mathrm{Bellman}}}_{\text{fit logged transitions}}+\alpha\underbrace{L_{\mathrm{conservative}}}_{\text{discourage high values off-data}}$$
+
+Other families: policy constraints, implicit value learning, sequence modeling.
+
+
+## Let's connect to what you already know {.scrollable}
+
+- **BC:** Which action did the teacher choose here?
+- **DAgger:** What would the teacher choose in states the learner visits?
+- **Offline RL:** Which action has the best long-term reward *supported by recorded experience*?
+- **Online RL:** What happens if I try a new action and observe the result?
+
+**Prompt:** Which is suitable for a simulator? A hospital? A robot with expensive hardware?
+
+## A challenge {.scrollable}
+
+Modify `offline_rl_demo.py`:
+
+1. Increase the fraction of logged **Go** decisions from 30% to 80%.
+2. Change optimistic $Q(\text{junction},\text{risky})$ from 3 to 0.
+3. Predict which methods change behavior, and **why**.
+
+**Stretch:** What if no trajectory ever visits the junction?
+
+::: {.notes}
+Students must distinguish outcome evidence from arbitrary value initialization. If the junction is never visited, neither policy improvement nor expected return for that route is identifiable from the dataset alone.
+:::
+
+
+## Choose your extension {.scrollable}
+
+**Option A · Robotics:** Design a transition record and safe evaluation procedure for a robot picking fragile objects.
+
+**Option B · Energy:** Run `offline_coverage_demo.py`, explain why 800 logged decisions still miss a crucial action.
+
+**Option C · Research:** Identify a scenario where logged data has hidden confounders despite many observations.
+
+**Deliverable:** State, action, reward, logging policy, one failure mode, and one validation step.
+
+::: {.notes}
+For asynchronous participation, permit a 200-word response or a 90-second narrated screen recording. Ask students to disclose any AI-assistant contribution and verify technical claims.
+:::
+
+## Take-home message {.scrollable}
+
+> Offline RL can discover better decisions from historical data—but it must respect the limits of what the data supports.
+
+**Next lecture:** If experience is expensive, what if an agent could create *imagined* experience?
+
+## Further reading {.scrollable}
+
+- Levine et al., *Offline Reinforcement Learning: Tutorial, Review, and Perspectives* (2020): https://arxiv.org/abs/2005.01643
+- Kumar et al., *Conservative Q-Learning* (NeurIPS 2020): https://proceedings.neurips.cc/paper/2020/hash/0d2b2061826a5df3221116a5085a6052-Abstract.html
+- Berkeley AI Research, practical explanation: https://bair.berkeley.edu/blog/2020/12/07/offline/

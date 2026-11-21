@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Logging policy and action coverage</title>
+  <style>
+    :root{color-scheme:light;--ink:#162b44;--muted:#526579;--line:#d6e0eb;--panel:#f6f9fc;--blue:#336ea8;--cyan:#0a827f;--warn:#a64f25;--round:13px}
+    *{box-sizing:border-box}body{margin:0;padding:12px 14px;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--ink);background:#fff}
+    .wrap{max-width:1120px;margin:auto}.header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+    h1{font-size:clamp(18px,2.3vw,24px);letter-spacing:-.015em;margin:1px 0 4px;font-weight:750}
+    .subtitle{color:var(--muted);font-size:13px;margin:0 0 12px}
+    .badge{font-size:11px;border:1px solid #bfcee0;border-radius:40px;padding:4px 9px;background:#f2f6fc;white-space:nowrap}
+    .main{display:grid;grid-template-columns:1fr 1.12fr;gap:13px}
+    .panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--round);padding:15px}
+    .panel h2{font-size:15px;margin:0 0 13px}
+    .inline{display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:14px;font-weight:650}
+    output{font-variant-numeric:tabular-nums;font-weight:750;color:var(--blue)}
+    input[type=range]{width:100%;accent-color:var(--blue);margin:13px 0 2px;cursor:pointer}
+    .range-labels{display:flex;justify-content:space-between;color:var(--muted);font-size:11px}
+    fieldset{margin:15px 0 0;padding:0;border:0}
+    legend{font-size:14px;font-weight:700;margin-bottom:8px}
+    .options{display:grid;gap:7px}label.radio{display:flex;align-items:center;gap:10px;cursor:pointer;font-size:13px;padding:8px 10px;background:#fff;border-radius:9px;border:1px solid #dce5ef}
+    label.radio:has(input:checked){border-color:var(--blue);background:#eaf3ff}input[type=radio]{accent-color:var(--blue);width:17px;height:17px;flex-shrink:0}
+    .kpis{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .kpi{background:#fff;border:1px solid var(--line);padding:12px;border-radius:10px;min-height:99px}
+    .kpi small{display:block;color:var(--muted);font-size:11px;margin-bottom:7px;line-height:1.4}
+    .kpi strong{font-size:clamp(20px,2.7vw,29px);font-variant-numeric:tabular-nums;line-height:1.15}
+    .kpi strong.good{color:#0a7669}.kpi strong.bad{color:#b24329}
+    .bar-title{margin:18px 0 6px;font-size:12px;font-weight:700}
+    .bar{display:flex;width:100%;height:23px;background:#e0e8f1;border-radius:7px;overflow:hidden}
+    .bar .keep{background:var(--blue);transition:width .2s ease}.bar .shift{background:var(--cyan);transition:width .2s ease}
+    .legend{display:flex;gap:14px;font-size:12px;margin-top:6px;flex-wrap:wrap}
+    .dot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;background:var(--blue)}.dot.shift{background:var(--cyan)}
+    .interpretation{border-left:4px solid var(--blue);background:#eaf2fb;border-radius:8px;padding:10px 12px;font-size:13px;line-height:1.5;margin-top:12px;min-height:62px}
+    .foot{font-size:11px;color:var(--muted);margin:10px 2px 0;line-height:1.5}
+    @media(max-width:700px){body{padding:9px}.main{grid-template-columns:1fr}.panel{padding:12px}.header{display:block}.badge{display:inline-block;margin-bottom:10px}.kpi{min-height:85px}}
+    @media(prefers-reduced-motion:reduce){.bar .keep,.bar .shift{transition:none}}
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div class="header"><h1>Does more historical data fix missing action coverage?</h1><span class="badge">Offline RL · mini-case B</span></div>
+  <p class="subtitle">Scenario: A building manager chooses <b>Keep</b> or <b>Shift</b> during peak electricity hours.</p>
+  <div class="main">
+    <section class="panel" aria-label="Simulation controls">
+      <h2>Change the logging policy</h2>
+      <div class="inline"><label for="n">Total historical decisions</label><output id="nValue" for="n">1,000</output></div>
+      <input id="n" type="range" min="100" max="10000" step="100" value="1000" />
+      <div class="range-labels"><span>100</span><span>10,000</span></div>
+      <fieldset>
+        <legend>Probability of Shift during peak hours</legend>
+        <div class="options">
+          <label class="radio"><input type="radio" name="p" value="0" checked /> 0% — Never explores</label>
+          <label class="radio"><input type="radio" name="p" value="0.02" /> 2% — Rarely explores</label>
+          <label class="radio"><input type="radio" name="p" value="0.20" /> 20% — Sometimes explores</label>
+        </div>
+      </fieldset>
+    </section>
+    <section class="panel" aria-label="Computed results">
+      <h2>What can the learner observe?</h2>
+      <div class="kpis" aria-live="polite" aria-atomic="true">
+        <div class="kpi"><small>Expected Peak + Shift records</small><strong id="expectedShift">0</strong></div>
+        <div class="kpi"><small>Does Shift have support at peak?</small><strong id="support" class="bad">No</strong></div>
+      </div>
+      <div class="bar-title">Expected recorded actions during peak hours</div>
+      <div class="bar" role="img" id="barDescription" aria-label="100 percent Keep, 0 percent Shift">
+        <div class="keep" id="keepBar" style="width:100%"></div>
+        <div class="shift" id="shiftBar" style="width:0%"></div>
+      </div>
+      <div class="legend"><span><i class="dot"></i>Keep: <span id="keepCount">500</span></span><span><i class="dot shift"></i>Shift: <span id="shiftCount">0</span></span></div>
+      <div class="interpretation" id="takeaway" aria-live="polite">More records from a policy that never chooses Shift will still contain no examples of Shift during peak hours.</div>
+    </section>
+  </div>
+  <p class="foot">Teaching simplification: 50% of records are peak-hour decisions. Counts shown are <b>expected counts</b>, not sampled observations. Positive logging probability helps coverage but does not by itself establish causality, accuracy, or deployment safety.</p>
+</div>
+<script>
+(function(){
+  "use strict";
+  const n=document.getElementById('n');
+  const nValue=document.getElementById('nValue');
+  const expectedShift=document.getElementById('expectedShift');
+  const keepCount=document.getElementById('keepCount');
+  const shiftCount=document.getElementById('shiftCount');
+  const support=document.getElementById('support');
+  const keepBar=document.getElementById('keepBar');
+  const shiftBar=document.getElementById('shiftBar');
+  const barDescription=document.getElementById('barDescription');
+  const takeaway=document.getElementById('takeaway');
+  function update(){
+    const total=Number(n.value);
+    const selected=document.querySelector('input[name="p"]:checked');
+    const p=Number(selected.value);
+    const peak=total*0.5;
+    const shift=Math.round(peak*p);
+    const keep=Math.round(peak*(1-p));
+    nValue.textContent=total.toLocaleString('en-US');
+    expectedShift.textContent=shift.toLocaleString('en-US');
+    keepCount.textContent=keep.toLocaleString('en-US');
+    shiftCount.textContent=shift.toLocaleString('en-US');
+    support.textContent=p>0?'Some':'None';
+    support.className=p>0?'good':'bad';
+    keepBar.style.width=(100-p*100)+'%';
+    shiftBar.style.width=(p*100)+'%';
+    barDescription.setAttribute('aria-label',`${(100-p*100).toFixed(0)} percent Keep, ${(p*100).toFixed(0)} percent Shift`);
+    takeaway.textContent=p===0?
+      'More records from this same logging policy still provide zero peak-hour Shift examples. The missing action cannot be evaluated from these records alone.':
+      `Some peak-hour Shift decisions are recorded (about ${shift.toLocaleString('en-US')} expected). This improves action coverage, but confounding and safety still need separate checks.`;
+  }
+  n.addEventListener('input',update);
+  document.querySelectorAll('input[name="p"]').forEach(r=>r.addEventListener('change',update));
+  update();
+}());
+</script>
+</body>
+</html>

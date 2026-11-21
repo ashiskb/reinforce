@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Two experiments — Offline RL</title>
+  <style>
+    :root {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: #18263a;
+      background: #f7f9fc;
+      font-size: 15px;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    .widget { max-width: 1180px; margin: 0 auto; padding: 18px 22px 20px; }
+    .topline { display: flex; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+    .eyebrow { font-weight: 800; letter-spacing: .10em; color: #345a84; font-size: .72rem; text-transform: uppercase; }
+    .context { color: #62748a; font-size: .78rem; }
+    h1 { font-size: clamp(1.25rem, 2.15vw, 1.76rem); line-height: 1.18; letter-spacing: -.025em; margin: 0 0 7px; }
+    .intro { margin: 0 0 14px; line-height: 1.42; color: #50627a; font-size: .91rem; }
+    .layout { display: grid; grid-template-columns: minmax(270px, .85fr) minmax(0, 1.55fr); align-items: start; gap: 15px; }
+    .controls { display: grid; gap: 12px; }
+    .panel { border: 1px solid #d9e1ed; background: #fff; border-radius: 13px; box-shadow: 0 2px 7px rgba(20,43,78,.035); }
+    .control-panel { padding: 14px 15px; }
+    fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+    legend { font-size: .95rem; font-weight: 750; line-height: 1.35; margin-bottom: 6px; }
+    .description { font-size: .80rem; line-height: 1.4; color: #60738b; margin: 0 0 10px; }
+    .choice-list { display: grid; gap: 6px; }
+    .choice { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; padding: 9px 10px; background: #f7f9fc; border: 1.5px solid #e1e8f1; border-radius: 9px; transition: background .13s, border-color .13s; }
+    .choice:has(input:checked) { border-color: #326caa; background: #ebf3fd; }
+    .choice:focus-within { outline: 2px solid #638aca; outline-offset: 1px; }
+    .choice input { margin: 2px 0 0; accent-color: #2b67a4; flex-shrink: 0; }
+    .choice span { display: grid; gap: 2px; min-width: 0; }
+    .choice strong { font-size: .87rem; font-weight: 750; }
+    .choice small { color: #65758a; font-size: .74rem; }
+    .results { padding: 14px 16px 12px; }
+    .results-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 9px; }
+    h2 { margin: 0; font-size: 1.03rem; letter-spacing: -.01em; }
+    .tag { display: inline-block; border-radius: 20px; padding: 4px 9px; background: #edf2f8; color: #42627c; font-size: .72rem; white-space: nowrap; }
+    .table-wrap { overflow-x: auto; }
+    table { border-collapse: collapse; width: 100%; font-size: .87rem; }
+    th { color: #52667f; font-size: .75rem; font-weight: 750; border-bottom: 1px solid #dce4ee; text-align: left; padding: 8px 8px; white-space: nowrap; }
+    td { border-bottom: 1px solid #ebeff4; padding: 12px 8px; }
+    tr:last-child td { border-bottom: 0; }
+    td:last-child, th:last-child { text-align: right; }
+    td:nth-child(2) { white-space: nowrap; }
+    .return { font-variant-numeric: tabular-nums; font-weight: 800; padding: 4px 9px; border-radius: 7px; display: inline-block; min-width: 65px; text-align: center; }
+    .return.positive { color: #126b47; background: #e9f6ed; }
+    .return.negative { color: #aa3434; background: #fff0f0; }
+    .estimate { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; background: #f6f8fc; border-top: 1px solid #e6ecf4; margin: 10px -16px -12px; padding: 10px 16px 11px; border-radius: 0 0 13px 13px; font-size: .82rem; }
+    .estimate .formula { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; color: #244d78; font-weight: 700; white-space: nowrap; }
+    .estimate .subtitle { color: #63768c; }
+    .insights { display: grid; gap: 8px; margin-top: 12px; }
+    .insight { display: grid; grid-template-columns: 79px 1fr; gap: 8px; align-items: start; font-size: .80rem; line-height: 1.43; color: #485d75; }
+    .insight b { color: #20364e; font-weight: 750; }
+    .note { border-top: 1px solid #dce5ef; margin-top: 14px; padding-top: 10px; color: #60748a; font-size: .77rem; line-height: 1.4; }
+    .note strong { color: #334d67; }
+    .pulse { animation: flash .35s ease-out; }
+    @keyframes flash { from { background-color: #e3effe; } to { background-color: #fff; } }
+    @media(max-width: 800px) {
+      .widget { padding: 14px 12px; }
+      .layout { grid-template-columns: 1fr; }
+      .controls { grid-template-columns: 1fr 1fr; }
+      .context { display: none; }
+    }
+    @media(max-width: 610px) {
+      .controls { grid-template-columns: 1fr; }
+      .results { padding: 12px; }
+      .estimate { margin: 10px -12px -12px; padding: 10px 12px; }
+      .insight { grid-template-columns: 68px 1fr; }
+      table { font-size: .77rem; }
+      td, th { padding: 9px 4px; }
+    }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+  </style>
+</head>
+<body>
+<main class="widget">
+  <div class="topline">
+    <div class="eyebrow">Offline reinforcement learning · Live classroom experiment</div>
+    <div class="context">Fixed dataset · γ = 0.95 · 800 episodes</div>
+  </div>
+  <h1>Two experiments: what changes the learned policy?</h1>
+  <p class="intro">One environment, one historical dataset per setting, three learning strategies. Change the logging policy and the initial value of an <strong>unseen</strong> action.</p>
+  <div class="layout">
+    <section class="controls" aria-label="Experiment settings">
+      <div class="panel control-panel">
+        <fieldset>
+          <legend>Experiment 1 · Change the logging policy</legend>
+          <p class="description">At START, how often does the historical controller choose GO?</p>
+          <div class="choice-list">
+            <label class="choice"><input name="go-rate" type="radio" value="30" checked><span><strong>30% GO</strong><small>Most historical episodes EXIT</small></span></label>
+            <label class="choice"><input name="go-rate" type="radio" value="80"><span><strong>80% GO</strong><small>Most historical episodes reach JUNCTION</small></span></label>
+          </div>
+        </fieldset>
+      </div>
+      <div class="panel control-panel">
+        <fieldset>
+          <legend>Experiment 2 · Change the unseen Q-value</legend>
+          <p class="description">Initialize Q(JUNCTION, RISKY) to one of these values:</p>
+          <div class="choice-list">
+            <label class="choice"><input name="risk-q" type="radio" value="3" checked><span><strong>3.0 · Optimistic</strong><small>Unseen action appears better than SAFE</small></span></label>
+            <label class="choice"><input name="risk-q" type="radio" value="0"><span><strong>0.0 · Neutral</strong><small>Observed SAFE becomes preferable</small></span></label>
+          </div>
+        </fieldset>
+      </div>
+    </section>
+    <section aria-label="Predicted policy results">
+      <div class="panel results">
+        <div class="results-top">
+          <h2>Predicted policies after learning</h2>
+          <span class="tag" id="mode-chip">30% GO · optimistic Q</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Policy</th><th>Selected path</th><th>Actual return</th></tr></thead>
+            <tbody aria-live="polite" aria-atomic="true">
+              <tr><td>Behavior cloning</td><td id="bc-path">EXIT</td><td><span class="return positive" id="bc-return">+0.40</span></td></tr>
+              <tr><td>Naïve offline Q</td><td id="naive-path">GO → RISKY</td><td><span class="return negative" id="naive-return">−1.90</span></td></tr>
+              <tr><td>Supported offline Q</td><td id="supported-path">GO → SAFE</td><td><span class="return positive" id="supported-return">+0.95</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="estimate">
+          <span class="formula" id="q-formula">Q(START, GO) ≈ 0.95 × max(1, 3) = 2.85</span>
+          <span class="subtitle">Estimated Q is not actual return.</span>
+        </div>
+      </div>
+      <div class="insights" aria-live="polite" aria-atomic="true">
+        <div class="insight"><b>BC</b><span id="bc-explain">Only 30% GO in logs, so majority-action BC chooses EXIT.</span></div>
+        <div class="insight"><b>Naïve Q</b><span id="naive-explain">The unseen RISKY action stays at Q = 3 and contaminates the Bellman backup.</span></div>
+        <div class="insight"><b>Supported Q</b><span id="supported-explain">At JUNCTION, only SAFE was logged. RISKY is excluded from action selection.</span></div>
+      </div>
+    </section>
+  </div>
+  <div class="note"><strong>Assumptions:</strong> Synthetic deterministic two-step MDP; historical controller always chooses SAFE at JUNCTION and never logs RISKY; values shown assume sufficient samples and convergence. Support is constrained <em>at policy selection</em>, not inside the Bellman backup. No new environment experience is collected during training.</div>
+</main>
+<script>
+  (() => {
+    'use strict';
+    const $ = id => document.getElementById(id);
+    function render() {
+      const goRate = Number(document.querySelector('input[name="go-rate"]:checked').value);
+      const riskQ = Number(document.querySelector('input[name="risk-q"]:checked').value);
+      const bcGoes = goRate > 50;
+      const optimistic = riskQ > 1;
+      const qStartGo = 0.95 * Math.max(1, riskQ);
+      $('mode-chip').textContent = `${goRate}% GO · ${optimistic ? 'optimistic' : 'neutral'} Q`;
+      $('bc-path').textContent = bcGoes ? 'GO → SAFE' : 'EXIT';
+      $('bc-return').textContent = bcGoes ? '+0.95' : '+0.40';
+      $('naive-path').textContent = optimistic ? 'GO → RISKY' : 'GO → SAFE';
+      $('naive-return').textContent = optimistic ? '−1.90' : '+0.95';
+      $('naive-return').className = `return ${optimistic ? 'negative' : 'positive'}`;
+      $('supported-path').textContent = 'GO → SAFE';
+      $('supported-return').textContent = '+0.95';
+      $('q-formula').textContent = `Q(START, GO) ≈ 0.95 × max(1, ${riskQ}) = ${qStartGo.toFixed(2)}`;
+      $('bc-explain').textContent = `${goRate}% GO in logs: majority-action BC chooses ${bcGoes ? 'GO' : 'EXIT'}. ${bcGoes ? 'At JUNCTION, BC follows the logged SAFE action.' : 'It ignores the better but less common GO → SAFE trajectory.'}`;
+      $('naive-explain').textContent = optimistic
+        ? 'The unseen RISKY action remains at Q = 3, above SAFE (Q ≈ 1). Bellman max overestimates GO; greedy evaluation picks RISKY.'
+        : 'With unseen RISKY initialized to 0, observed SAFE reaches Q ≈ 1, so greedy evaluation chooses GO → SAFE.';
+      $('supported-explain').textContent = 'RISKY never appears in the logs. Action masking at JUNCTION selects SAFE; GO is supported at START.';
+    }
+    document.querySelectorAll('input[type="radio"]').forEach(x => x.addEventListener('change', render));
+    render();
+  })();
+</script>
+</body>
+</html>
