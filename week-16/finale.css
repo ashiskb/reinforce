@@ -1,0 +1,35 @@
+.reveal { font-family: "Aptos", "Helvetica Neue", Arial, sans-serif; color:#1c2e3a; font-size:27px; }
+.reveal .slides { text-align:left; }
+.reveal h1, .reveal h2 { font-family: "Aptos Display", "Helvetica Neue", Arial, sans-serif; font-weight:750; letter-spacing:-.04em; color:#183c4a; }
+.reveal h1 {font-size:2.5em}
+.reveal h2 {font-size:1.53em; margin:0 0 .68em; border-bottom:4px solid #13a093; padding-bottom:12px; display:table; }
+.reveal p {line-height:1.38;}
+.reveal .slides section {padding-top:12px;}
+.reveal strong {color:#0e716b;}
+.reveal .bigquote { background:#eff8f5; border-left:8px solid #13a093; padding:22px 28px; margin-top:25px; border-radius:0 16px 16px 0; font-size:1.16em; color:#173c47; }
+.reveal .bigquote strong {color:#09665f;}
+.reveal .big-prompt h2 {font-size:1.75em}
+.reveal .columns {gap:26px;}
+.reveal table {font-size:.77em; display:table; width:100%; }
+.reveal table th {background:#e8f5f2; color:#235f62;}
+.reveal table td, .reveal table th {padding:9px 13px; border-bottom:1px solid #d5e2e7;}
+.reveal pre {font-size:.66em; box-shadow:none; border:1px solid #d3e2e7; border-radius:12px;}
+.reveal code {font-size:.86em;}
+.reveal small {font-size:.53em; color:#5f7780;}
+.reveal .milestones {display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin-top:24px;}
+.reveal .milestones p {background:#f0f7f6; border-top:5px solid #1e9587; border-radius:8px; padding:17px 14px; line-height:1.35; margin:0; min-height:86px; font-size:.81em;}
+.reveal .milestones p strong {font-size:1.05em;}
+.reveal .two-tone {display:flex; gap:18px; margin-top:35px;}
+.reveal .two-tone p {flex:1; background:#ecf4f8; padding:18px; border-radius:10px;}
+.reveal .horizon-grid, .reveal .week-grid {display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin:18px 0 20px;}
+.reveal .horizon, .reveal .week {padding:15px 16px; background:#f0f7f6; border-radius:12px; min-height:100px; font-size:.83em; border:1px solid #d3e9e4;}
+.reveal .horizon p,.reveal .week p {margin:0;}
+.reveal .horizon strong,.reveal .week strong {display:block; margin-bottom:4px;}
+.reveal .week-grid {grid-template-columns:repeat(2,1fr);}
+.reveal .week {min-height:110px;}
+.reveal .memory-lines p {border-bottom:1px solid #d9e8e6; margin:0; padding:13px 3px; font-size:.91em;}
+.reveal .memory-lines p:last-child {border-bottom:none;}
+.reveal .slide-number {color:#47727b; font-size:14px;}
+.reveal a {color:#147e8b;}
+.reveal .math.display {margin:.7em 0;}
+@media (max-width:900px) {.reveal .milestones,.reveal .horizon-grid{grid-template-columns:repeat(2,1fr);}}

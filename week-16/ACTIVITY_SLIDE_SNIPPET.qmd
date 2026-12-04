@@ -1,0 +1,7 @@
+## Classroom activity: Your next RL research question
+
+<iframe src="research_question_activity.html" title="Design your next RL research question" width="100%" height="540" loading="eager" allow="clipboard-write" style="border:0; border-radius:12px; display:block;"></iframe>
+
+::: {.notes}
+Allow 8–10 minutes, or use as an asynchronous reflection. Students can copy or save their answers. Remind them to specify a baseline, measurable outcomes, and a possible falsifying result.
+:::

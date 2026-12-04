@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Evaluate the agent you would deploy</title>
+<style>
+:root{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#153745;background:#f8fbfa;font-size:16px}
+*{box-sizing:border-box}body{margin:0;padding:14px}.panel{background:white;border:1px solid #d7e7e2;border-radius:16px;box-shadow:0 3px 14px #15374510;padding:16px;max-width:1130px;margin:0 auto}
+h1{font-size:22px;margin:0 0 7px;letter-spacing:-.02em}p{margin:5px 0 10px;line-height:1.35}.muted{color:#56747c;font-size:13px}
+.toolbar{display:flex;gap:9px;flex-wrap:wrap;margin:11px 0 13px}.toolbar button{cursor:pointer;border:1px solid #a8cbc5;background:#f6faf8;padding:10px 16px;border-radius:12px;color:#0f5151;font-weight:650;font-size:14px}.toolbar button[aria-pressed="true"]{background:#0f7d74;color:white;border-color:#0f7d74}.toolbar button:focus-visible{outline:3px solid #f4aa42;outline-offset:3px}
+.metrics{display:grid;grid-template-columns:1fr 1fr;gap:12px}.policy{border:2px solid #d1e1e4;border-radius:12px;padding:13px;min-width:0;transition:border .15s}.policy.winner{border-color:#108577;background:#f2fbf8}.policy h2{font-size:17px;margin:0 0 8px}.meta{font-size:12px;color:#58717a;margin-bottom:6px}.number{font-size:28px;font-weight:750;line-height:1.15;font-variant-numeric:tabular-nums}.winner-label{font-size:11px;color:#087264;font-weight:700;margin:5px 0;height:15px}.bar{height:12px;background:#e8efef;border-radius:50px;overflow:hidden;margin:10px 0 5px}.bar div{height:100%;background:#6c98ad;border-radius:50px;transition:width .2s}.winner .bar div{background:#149c89}
+.explain{margin-top:13px;background:#eff7f6;border-left:5px solid #159e8b;border-radius:0 8px 8px 0;padding:10px 13px;font-size:14px;line-height:1.4}
+@media(max-width:640px){.metrics{grid-template-columns:1fr}.number{font-size:24px}.panel{padding:11px}.toolbar button{padding:9px 10px}}
+</style></head>
+<body><main class="panel">
+<h1>One benchmark. Two agents. Which would you choose?</h1>
+<p class="muted">Synthetic results from 10 episodes per policy. Click a criterion to change the ranking.</p>
+<div class="toolbar" role="group" aria-label="Policy selection criterion">
+<button type="button" data-metric="mean" aria-pressed="true">Highest average return</button>
+<button type="button" data-metric="tail" aria-pressed="false">Best worst-10% return</button>
+<button type="button" data-metric="failure" aria-pressed="false">Fewest failures</button>
+</div>
+<div class="metrics">
+<section id="A" class="policy winner" aria-label="Policy A">
+<h2>Policy A · fast but fragile</h2><div class="meta">9 episodes: +10 &nbsp; · &nbsp; 1 episode: −50</div>
+<div class="number" id="aVal">+4.0</div><div class="winner-label" id="aWinner">PREFERRED BY THIS METRIC</div>
+<div class="bar"><div id="aBar" style="width:100%"></div></div>
+</section>
+<section id="B" class="policy" aria-label="Policy B">
+<h2>Policy B · steady</h2><div class="meta">10 episodes: +3 &nbsp; · &nbsp; no negative returns</div>
+<div class="number" id="bVal">+3.0</div><div class="winner-label" id="bWinner">&nbsp;</div>
+<div class="bar"><div id="bBar" style="width:75%"></div></div>
+</section>
+</div>
+<div class="explain" role="status" aria-live="polite" id="explanation">Average return favors A (+4 vs +3). But one severe failure is hidden inside that average.</div>
+<p class="muted" style="margin-top:9px">Educational comparison only. Ten trials do not provide a reliable estimate of rare failure probability; a real evaluation needs many trials, held-out conditions, and uncertainty intervals.</p>
+</main>
+<script>
+(function(){
+  const metrics={
+    mean:{a:4,b:3,fmt:v=>(v>0?'+':'')+v.toFixed(1),prefer:'A',explanation:'Average return favors A (+4 vs +3). But one severe failure is hidden inside that average.'},
+    tail:{a:-50,b:3,fmt:v=>(v>0?'+':'')+v.toFixed(1),prefer:'B',explanation:'The worst 10% consists of the single worst trial for each policy. B is preferable when avoiding catastrophic outcomes is critical.'},
+    failure:{a:10,b:0,fmt:v=>v.toFixed(0)+'%',prefer:'B',explanation:'A has 1 negative-return outcome in 10 trials (10% observed); B has none. This is a sample statistic, not a guarantee that B never fails.'}
+  };
+  function draw(metric){
+    const d=metrics[metric],winner=d.prefer;
+    document.getElementById('aVal').textContent=d.fmt(d.a);
+    document.getElementById('bVal').textContent=d.fmt(d.b);
+    ['A','B'].forEach(name=>{
+      const win=name===winner;
+      document.getElementById(name).classList.toggle('winner',win);
+      document.getElementById(name.toLowerCase()+'Winner').textContent=win?'PREFERRED BY THIS METRIC':' ';
+    });
+    let pctA,pctB;
+    if(metric==='mean'){pctA=100;pctB=75}
+    else if(metric==='tail'){pctA=8;pctB=100}
+    else{pctA=8;pctB=100}
+    document.getElementById('aBar').style.width=pctA+'%';
+    document.getElementById('bBar').style.width=pctB+'%';
+    document.getElementById('explanation').textContent=d.explanation;
+    document.querySelectorAll('[data-metric]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.metric===metric)));
+  }
+  document.querySelectorAll('[data-metric]').forEach(b=>b.addEventListener('click',()=>draw(b.dataset.metric)));
+  draw('mean');
+})();
+</script></body></html>

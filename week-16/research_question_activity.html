@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Your Next RL Research Question — Interactive Classroom Activity</title>
+<style>
+  :root {font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif; font-size:15px; color:#193a44; background:#f5faf9;}
+  * {box-sizing:border-box}
+  body {margin:0;padding:9px 10px;}
+  .app {max-width:1160px;margin:auto;background:#fff;border:1px solid #d9e6e5;border-radius:15px;overflow:hidden;box-shadow:0 4px 16px #1c45500e;}
+  header {padding:11px 16px 10px;border-bottom:1px solid #e3eceb;display:flex;align-items:center;justify-content:space-between;gap:12px;}
+  h1 {font-size:19px;letter-spacing:-.025em;line-height:1.14;margin:0 0 3px;font-weight:750;color:#173c48;}
+  .subtitle {font-size:12px;color:#59737b;margin:0;line-height:1.45;}
+  .step-pill {border-radius:40px;background:#e8f5f1;color:#0e6c64;padding:6px 9px;font-size:11px;font-weight:800;white-space:nowrap;}
+  .layout {display:grid;grid-template-columns:minmax(280px,.85fr) minmax(420px,1.4fr);gap:0;}
+  aside {background:#f7fbfa;padding:14px 15px;border-right:1px solid #e1eeeb;}
+  .work {padding:13px 15px 12px; min-width:0;}
+  fieldset {border:0;margin:0;padding:0;min-width:0;}
+  legend, .block-label {display:block;padding:0;margin:0 0 7px;font-size:12px;font-weight:800;color:#254953;}
+  .topic-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;}
+  .topic {position:relative;display:flex;align-items:center;min-height:59px;padding:8px 9px 8px 29px;background:#fff;border:1.5px solid #cbdedb;border-radius:10px;cursor:pointer;line-height:1.28;font-size:12px;font-weight:700;color:#355960;}
+  .topic input {position:absolute;left:9px;top:11px;margin:0;accent-color:#117e74;}
+  .topic:has(input:checked) {border-color:#0b8979;background:#e6f7f2;color:#145a55;}
+  .topic:focus-within {outline:2px solid #cca04c;outline-offset:1px;}
+  .helper {margin-top:12px;padding:11px;background:#eaf4f5;border-left:4px solid #27869b;border-radius:0 9px 9px 0;}
+  .helper strong {display:block;font-size:11px;margin-bottom:5px;color:#204e5f;}
+  .helper p {font-size:12px;line-height:1.45;margin:0;}
+  .prompt {font-style:italic;color:#3d6873;}
+  .status-title {font-weight:750;font-size:12px;margin:13px 0 6px;}
+  .checks {display:flex;gap:6px;flex-wrap:wrap;}
+  .check {font-size:11px;background:#eef1f0;border:1px solid #e0e6e4;color:#63767b;border-radius:8px;padding:5px 7px;}
+  .check.done {background:#e7f6ef;border-color:#9ed9c1;color:#156d54;}
+  .field {margin:0 0 10px;}
+  .field label {display:block;font-size:12px;font-weight:800;margin:0 0 4px;color:#254953;}
+  .field label .num {color:#108779;margin-right:4px;}
+  textarea {display:block;width:100%;min-height:54px;max-height:85px;resize:vertical;background:#fff;border:1.5px solid #c7d9da;border-radius:9px;padding:9px 10px;color:#1c4149;font:13px/1.4 system-ui,-apple-system,"Segoe UI",Arial,sans-serif;}
+  textarea::placeholder {color:#81949a;}
+  textarea:focus-visible {outline:2px solid #169a87;outline-offset:1px;border-color:#169a87;}
+  .preview {background:#f5f8f8;border:1px solid #dfe8e9;border-radius:10px;padding:10px 11px;margin:4px 0 8px;}
+  .preview-head {font-size:11px;font-weight:800;color:#45646b;margin-bottom:5px;}
+  #previewText {margin:0;line-height:1.35;font-size:11px;color:#415b62;white-space:pre-wrap;overflow-wrap:anywhere;max-height:62px;overflow:auto;}
+  .actions {display:flex;gap:7px;align-items:center;flex-wrap:wrap;}
+  button {border:1px solid #bfd7d5;background:#fff;border-radius:9px;padding:8px 11px;cursor:pointer;color:#1b5a60;font-size:12px;font-weight:750;min-height:34px;}
+  button.primary {background:#0e8277;color:#fff;border-color:#0e8277;}
+  button:disabled {opacity:.43;cursor:not-allowed;}
+  button:focus-visible {outline:3px solid #e7ae46;outline-offset:2px;}
+  #feedback {font-size:11px;color:#296d60;min-height:15px;margin:5px 0 0;}
+  footer {font-size:11px;color:#67818a;padding:8px 15px 9px;border-top:1px solid #edf2f0;line-height:1.35;}
+  @media(max-width:720px){.layout{grid-template-columns:1fr;}aside{border-right:0;border-bottom:1px solid #e1eeeb}.work{padding:11px 13px}.topic{min-height:45px}.helper{margin-top:8px}.status-title{margin-top:8px}header{padding:10px 13px}footer{padding:7px 13px}}
+  @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+<header><div><h1>Your next RL research question</h1><p class="subtitle">Design one testable question and a small experiment. No training run or automatic submission is required.</p></div><div class="step-pill" id="progress">0 / 3 written</div></header>
+<main class="layout">
+  <aside>
+    <fieldset><legend>Choose a direction</legend><div class="topic-grid">
+      <label class="topic"><input type="radio" name="topic" value="Reward design and safety" checked><span>Reward design<br>and safety</span></label>
+      <label class="topic"><input type="radio" name="topic" value="Imitation and offline learning"><span>Imitation and<br>offline learning</span></label>
+      <label class="topic"><input type="radio" name="topic" value="Planning and world models"><span>Planning and<br>world models</span></label>
+      <label class="topic"><input type="radio" name="topic" value="RLHF and intelligent agents"><span>RLHF and<br>intelligent agents</span></label>
+    </div></fieldset>
+    <section class="helper" aria-label="Research question framework">
+      <strong>A question worth investigating</strong>
+      <p class="prompt">How does changing [agent, data, or environment] affect [measurable outcome] compared with [baseline] when [challenge] occurs?</p>
+    </section>
+    <div class="status-title">Three ingredients</div>
+    <div class="checks" aria-label="Completion status">
+      <span class="check" id="checkQuestion">○ Question</span>
+      <span class="check" id="checkExperiment">○ Experiment</span>
+      <span class="check" id="checkEvaluation">○ Evaluation</span>
+    </div>
+  </aside>
+  <section class="work" aria-label="Research proposal form">
+    <div class="field"><label for="question"><span class="num">1.</span> What question would you investigate?</label><textarea id="question" rows="2" placeholder="Under what conditions does DAgger improve robustness compared with behavior cloning?"></textarea></div>
+    <div class="field"><label for="experiment"><span class="num">2.</span> What experiment could help answer it?</label><textarea id="experiment" rows="2" placeholder="Train two agents with equal expert-query budgets; vary the test environment..."></textarea></div>
+    <div class="field"><label for="measurement"><span class="num">3.</span> What would you measure?</label><textarea id="measurement" rows="2" placeholder="Mean return, failure rate, variation across seeds, and unseen-state performance..."></textarea></div>
+    <section class="preview" aria-label="Live proposal preview"><div class="preview-head">My research proposal · live preview</div><p id="previewText" aria-live="polite">Choose a topic and fill in the three fields to build your proposal.</p></section>
+    <div class="actions"><button class="primary" id="copyBtn" disabled type="button">Copy my research idea</button><button id="downloadBtn" disabled type="button">Save .txt</button><button id="exampleBtn" type="button">Try an example</button><button id="clearBtn" type="button">Clear</button></div>
+    <p id="feedback" role="status" aria-live="polite"></p>
+  </section>
+</main>
+</div>
+<script>
+(function(){
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const fields = ['question','experiment','measurement'];
+  const templates = {
+    'Reward design and safety': {
+      question: 'When does a reward that encourages faster navigation produce more collisions than a slower but safer reward?',
+      experiment: 'Train two Q-learning agents in the same GridWorld; change only the reward function and test them on unfamiliar obstacle layouts.',
+      measurement: 'Compare task completion, average return, collision frequency, and worst-10% outcomes over multiple seeds.'
+    },
+    'Imitation and offline learning': {
+      question: 'Does DAgger outperform behavior cloning when the learner encounters states missing from demonstrations?',
+      experiment: 'Use the same teacher and model; compare BC with DAgger under shifted initial states and equal expert-label budgets.',
+      measurement: 'Compare episode return, recovery rate after mistakes, and performance on unseen states over multiple seeds.'
+    },
+    'Planning and world models': {
+      question: 'When do Dyna-Q planning updates help, and when do errors in the learned model become harmful?',
+      experiment: 'Compare Q-learning and Dyna-Q with different numbers of planning steps and increasing model transition error.',
+      measurement: 'Compare real-environment samples to goal, final success rate, and variance across seeds.'
+    },
+    'RLHF and intelligent agents': {
+      question: 'How do conflicting human preferences affect the behavior selected by a learned reward model?',
+      experiment: 'Build a small pairwise-preference dataset with two annotator groups; train separate and pooled reward models.',
+      measurement: 'Compare preference agreement by group, reward-model generalization, and instances where the selected policy disappoints a group.'
+    }
+  };
+  function topic(){return document.querySelector('input[name="topic"]:checked').value;}
+  function text(){return `My next RL research question\n\nArea: ${topic()}\n\nQuestion: ${$('question').value.trim()}\n\nExperiment: ${$('experiment').value.trim()}\n\nEvaluation: ${$('measurement').value.trim()}`;}
+  function complete(){return fields.every(f => $(f).value.trim().length > 0);}
+  function update(){
+    let filled=0;
+    fields.forEach((id,i)=>{
+      let valid=$(id).value.trim().length > 0; if(valid)filled++;
+      let elt=$(['checkQuestion','checkExperiment','checkEvaluation'][i]);
+      elt.classList.toggle('done',valid);
+      elt.textContent=(valid?'✓ ':'○ ')+['Question','Experiment','Evaluation'][i];
+    });
+    $('progress').textContent=`${filled} / 3 written`;
+    $('copyBtn').disabled=$('downloadBtn').disabled=!complete();
+    $('previewText').textContent=fields.every(f=>!$(f).value.trim()) ?
+      `Area: ${topic()}\nWrite a question, experiment and evaluation plan to see the proposal here.` : text();
+    $('feedback').textContent='';
+  }
+  fields.forEach(id=>$(id).addEventListener('input',update));
+  document.querySelectorAll('input[name="topic"]').forEach(el=>el.addEventListener('change',update));
+  $('exampleBtn').addEventListener('click',()=>{const t=templates[topic()];fields.forEach(k=>$(k).value=t[k]);update();$('feedback').textContent='Example inserted. Revise it into your own research question.';});
+  $('clearBtn').addEventListener('click',()=>{fields.forEach(k=>$(k).value='');document.querySelector('input[value="Reward design and safety"]').checked=true;update();$('question').focus();});
+  $('copyBtn').addEventListener('click',async()=>{
+    if(!complete())return;
+    const value=text();let ok=false;
+    if(navigator.clipboard?.writeText){try{await navigator.clipboard.writeText(value);ok=true;}catch(e){}}
+    if(!ok){let ta=document.createElement('textarea');ta.value=value;ta.style.cssText='position:fixed;left:-9999px;top:0';document.body.appendChild(ta);ta.focus();ta.select();try{ok=document.execCommand('copy');}catch(e){}ta.remove();}
+    $('feedback').textContent=ok?'Copied! Paste into your one-slide proposal or course reflection.':'Copy was blocked by the browser. Use Save .txt instead.';
+  });
+  $('downloadBtn').addEventListener('click',()=>{
+    if(!complete())return;
+    const blob=new Blob([text()+'\n'],{type:'text/plain;charset=utf-8'});
+    const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='my_rl_research_question.txt';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    $('feedback').textContent='Saved a text file with your proposal.';
+  });
+  update();
+})();
+</script>
+</body>
+</html>

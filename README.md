@@ -48,3 +48,5 @@ Welcome to another semester with Reinforcement Learning!
     - supporting demo code 1: [offline_rl_demo.py](week-14/demos/offline_rl_demo.py), [01_offline_rl.ipynb](week-14/notebooks/01_offline_rl.ipynb)
     - supporting demo code 2: [offline_coverage_demo.py](week-14/demos/offline_coverage_demo.py), [04_offline_coverage.ipynb](week-14/notebooks/04_offline_coverage.ipynb)
 
+## Week 16 (11/30 -- 12/4)
+* Final remarks and what is next? [lecture-slides](week-16/Final-words-and-whats-next.html)
